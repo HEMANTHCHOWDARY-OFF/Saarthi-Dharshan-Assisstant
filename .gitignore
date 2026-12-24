@@ -1,5 +1,5 @@
 node_modules/
-dist/
+*.zip
 *.log
 npm-debug.log*
 .env
