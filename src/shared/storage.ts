@@ -1,5 +1,9 @@
 import { DEFAULT_SETTINGS, EMPTY_VAULT, STORAGE_KEYS } from './constants';
 import {
+  DEFAULT_SEVA_TYPE,
+  extractSevaExtraFromProfile,
+} from './sevaConfig';
+import {
   decryptWithDeviceKey,
   decryptWithPassphrase,
   encryptWithDeviceKey,
@@ -74,28 +78,72 @@ export function normalizeVault(input: Partial<VaultData> | undefined): VaultData
           Boolean(sampleFixes[p.id]) &&
           (oldSamples.has(p.idProofNumber) ||
             (p.idProofType as string) !== 'Aadhaar Card');
-        if (isOldSample) {
-          return {
-            ...p,
-            idProofType: 'Aadhaar Card' as const,
-            idProofNumber: sampleFixes[p.id],
-            notes:
-              p.id === 'pil_sample_3'
-                ? 'Sample profile — replace with real ID'
-                : p.notes,
-          };
+        const base = isOldSample
+          ? {
+              ...p,
+              idProofType: 'Aadhaar Card' as const,
+              idProofNumber: sampleFixes[p.id],
+              notes:
+                p.id === 'pil_sample_3'
+                  ? 'Sample profile — replace with real ID'
+                  : p.notes,
+            }
+          : (p.idProofType as string) !== 'Aadhaar Card'
+          ? { ...p, idProofType: 'Aadhaar Card' as const }
+          : p;
+
+        // Migrate any existing flat seva fields into per-Seva config map so nothing is ever lost
+        const flatExtra = extractSevaExtraFromProfile(base);
+        const hasFlatExtra = Object.keys(flatExtra).length > 0;
+        const resolvedSevaType =
+          base.sevaType ?? (hasFlatExtra ? 'arjitha-seva' : DEFAULT_SEVA_TYPE);
+        const nextConfigs = base.sevaConfigs ? { ...base.sevaConfigs } : {};
+        if (hasFlatExtra && !nextConfigs[resolvedSevaType]) {
+          nextConfigs[resolvedSevaType] = flatExtra;
         }
-        if ((p.idProofType as string) !== 'Aadhaar Card') {
-          return { ...p, idProofType: 'Aadhaar Card' as const };
-        }
-        return p;
+        return {
+          ...base,
+          sevaType: resolvedSevaType,
+          sevaConfigs: Object.keys(nextConfigs).length > 0 ? nextConfigs : undefined,
+        };
       })
     : [];
+
+  const rawGroups = Array.isArray(input?.groups) ? input.groups : [];
+  const groups = rawGroups.map((g) => {
+    const members = (g.pilgrimIds ?? [])
+      .map((pid) => pilgrims.find((p) => p.id === pid))
+      .filter(Boolean);
+    let generalDetails = g.generalDetails ? { ...g.generalDetails } : undefined;
+    if (!generalDetails) {
+      const merged: Record<string, string> = {};
+      for (const m of members) {
+        if (!m) continue;
+        const extra = extractSevaExtraFromProfile(m);
+        for (const [k, v] of Object.entries(extra)) {
+          if (v && !merged[k]) merged[k] = v;
+        }
+      }
+      if (Object.keys(merged).length > 0) {
+        generalDetails = merged;
+      }
+    }
+    const inferredSeva =
+      g.sevaType ??
+      (generalDetails && (generalDetails.gothram || generalDetails.email)
+        ? 'arjitha-seva'
+        : DEFAULT_SEVA_TYPE);
+    return {
+      ...g,
+      sevaType: inferredSeva,
+      generalDetails,
+    };
+  });
 
   return {
     schemaVersion: 1,
     pilgrims,
-    groups: Array.isArray(input?.groups) ? input.groups : [],
+    groups,
     records: Array.isArray(input?.records) ? input.records : [],
     activity: Array.isArray(input?.activity) ? input.activity.slice(0, 40) : [],
     lastBackupAt: input?.lastBackupAt,

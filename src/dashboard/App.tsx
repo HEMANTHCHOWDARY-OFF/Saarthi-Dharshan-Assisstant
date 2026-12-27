@@ -13,7 +13,8 @@ import { BrandLogo, Badge } from '../components/ui';
 import { LockScreen } from '../components/LockScreen';
 import { AppProvider, useApp } from '../context/AppContext';
 import { APP_NAME, APP_VERSION } from '../shared/constants';
-import type { DashboardTab } from '../shared/types';
+import { SEVA_TYPES } from '../shared/sevaConfig';
+import type { DashboardTab, SevaTypeId } from '../shared/types';
 import { WelcomeDashboard } from './modules/WelcomeDashboard';
 import { PilgrimsModule } from './modules/PilgrimsModule';
 import { GroupsModule } from './modules/GroupsModule';
@@ -26,8 +27,8 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'dashboard', label: 'Welcome Dashboard', icon: LayoutDashboard },
-  { id: 'pilgrims', label: 'Saved Pilgrims', icon: Users },
-  { id: 'groups', label: 'Family & Sets', icon: UsersRound },
+  { id: 'pilgrims', label: 'Saved Seva Details', icon: Users },
+  { id: 'groups', label: 'Seva Groups', icon: UsersRound },
   { id: 'autofill', label: 'Smart Autofill', icon: Zap },
   { id: 'tracker', label: 'Darshan Tracker', icon: CalendarClock },
 ];
@@ -48,12 +49,26 @@ function getInitialTabFromUrl(): DashboardTab | null {
   }
 }
 
+function getInitialCreateSevaFromUrl(): SevaTypeId | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('create') !== '1') return null;
+    const seva = params.get('seva') as SevaTypeId | null;
+    return seva && SEVA_TYPES.some((s) => s.id === seva) ? seva : 'special-entry-darshan';
+  } catch {
+    return null;
+  }
+}
+
 function DashboardShell() {
   const { loading, locked, vault, settings, encryptionMode, lockNow } = useApp();
   const [activeTab, setActiveTab] = useState<DashboardTab>(
     () => getInitialTabFromUrl() ?? 'dashboard'
   );
   const [autofillGroupId, setAutofillGroupId] = useState<string | undefined>(undefined);
+  const [autoOpenCreateSeva, setAutoOpenCreateSeva] = useState<SevaTypeId | null>(
+    () => getInitialCreateSevaFromUrl()
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -231,9 +246,15 @@ function DashboardShell() {
               onStartAutofillWithGroup={handleStartAutofillWithGroup}
             />
           )}
-          {activeTab === 'pilgrims' && <PilgrimsModule />}
+          {activeTab === 'pilgrims' && (
+            <PilgrimsModule onStartAutofillWithGroup={handleStartAutofillWithGroup} />
+          )}
           {activeTab === 'groups' && (
-            <GroupsModule onStartAutofillWithGroup={handleStartAutofillWithGroup} />
+            <GroupsModule
+              onStartAutofillWithGroup={handleStartAutofillWithGroup}
+              autoOpenCreateSeva={autoOpenCreateSeva}
+              onClearAutoOpen={() => setAutoOpenCreateSeva(null)}
+            />
           )}
           {activeTab === 'autofill' && (
             <AutofillModule initialGroupId={autofillGroupId} />

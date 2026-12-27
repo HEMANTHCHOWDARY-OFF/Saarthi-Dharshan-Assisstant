@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -22,6 +22,12 @@ import {
 import { useApp } from '../../context/AppContext';
 import { MAX_PILGRIMS_PER_BOOKING, TTD_OFFICIAL_URL } from '../../shared/constants';
 import {
+  DEFAULT_SEVA_TYPE,
+  detectSevaTypeFromUrl,
+  getSevaConfig,
+  SEVA_TYPES,
+} from '../../shared/sevaConfig';
+import {
   detectFormOnTab,
   getExternalUrl,
   openSandboxTab,
@@ -31,6 +37,7 @@ import type {
   AutofillExecutionResult,
   DetectedFormSummary,
   PilgrimProfile,
+  SevaTypeId,
 } from '../../shared/types';
 import { maskIdNumber, validatePilgrim } from '../../shared/validation';
 
@@ -46,6 +53,13 @@ interface CandidateTab {
 
 export function AutofillModule({ initialGroupId }: Props) {
   const { vault, settings, updateSettings, logActivity, notify } = useApp();
+  const [filterSeva, setFilterSeva] = useState<'ALL' | SevaTypeId>(() => {
+    if (initialGroupId) {
+      const g = vault.groups.find((x) => x.id === initialGroupId);
+      if (g?.sevaType) return g.sevaType;
+    }
+    return 'ALL';
+  });
   const [selectedGroupId, setSelectedGroupId] = useState<string>(
     initialGroupId || settings.selectedGroupIdForAutofill || vault.groups[0]?.id || 'CUSTOM'
   );
@@ -59,16 +73,65 @@ export function AutofillModule({ initialGroupId }: Props) {
   const [scanning, setScanning] = useState(false);
   const [filling, setFilling] = useState(false);
 
+  // Live-track URL changes on the selected TTD tab so Seva filter stays synced
+  useEffect(() => {
+    if (!selectedTabId || typeof chrome === 'undefined' || !chrome.tabs?.onUpdated) return;
+    const onUpdated = (
+      tabId: number,
+      changeInfo: chrome.tabs.TabChangeInfo,
+      tab: chrome.tabs.Tab
+    ) => {
+      if (tabId !== selectedTabId) return;
+      const newUrl = changeInfo.url ?? tab.url;
+      if (!newUrl) return;
+      setTabs((prev) =>
+        prev.map((t) => (t.id === tabId ? { ...t, url: newUrl, title: tab.title || newUrl } : t))
+      );
+      const nextSeva = detectSevaTypeFromUrl(newUrl);
+      if (nextSeva) {
+        setFilterSeva(nextSeva);
+        setResult(null);
+        const matching = vault.groups.filter(
+          (g) => (g.sevaType ?? DEFAULT_SEVA_TYPE) === nextSeva
+        );
+        if (matching.length > 0 && !matching.some((g) => g.id === selectedGroupId)) {
+          setSelectedGroupId(matching[0].id);
+        } else if (matching.length === 0) {
+          setSelectedGroupId('CUSTOM');
+        }
+      }
+      if (changeInfo.status === 'complete' || changeInfo.url) {
+        detectFormOnTab(tabId)
+          .then(setDetection)
+          .catch(() => {});
+      }
+    };
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    return () => chrome.tabs.onUpdated.removeListener(onUpdated);
+  }, [selectedTabId, vault.groups, selectedGroupId]);
+
+  const filteredGroups = useMemo(() => {
+    if (filterSeva === 'ALL') return vault.groups;
+    return vault.groups.filter(
+      (g) => (g.sevaType ?? DEFAULT_SEVA_TYPE) === filterSeva
+    );
+  }, [vault.groups, filterSeva]);
+
+  const selectedGroup = useMemo(
+    () => vault.groups.find((g) => g.id === selectedGroupId) ?? null,
+    [vault.groups, selectedGroupId]
+  );
+
   const selectedPilgrims: PilgrimProfile[] = useMemo(() => {
     const ids =
       selectedGroupId === 'CUSTOM'
         ? customIds
-        : vault.groups.find((g) => g.id === selectedGroupId)?.pilgrimIds ?? [];
+        : selectedGroup?.pilgrimIds ?? [];
     return ids
       .map((id) => vault.pilgrims.find((p) => p.id === id))
       .filter((p): p is PilgrimProfile => Boolean(p))
       .slice(0, MAX_PILGRIMS_PER_BOOKING);
-  }, [selectedGroupId, customIds, vault.groups, vault.pilgrims]);
+  }, [selectedGroupId, customIds, selectedGroup, vault.pilgrims]);
 
   const validations = useMemo(
     () => selectedPilgrims.map((p) => ({ pilgrim: p, check: validatePilgrim(p) })),
@@ -121,6 +184,8 @@ export function AutofillModule({ initialGroupId }: Props) {
       if (usable.length > 0) {
         const chosen = usable[0].id;
         setSelectedTabId(chosen);
+        const tabSeva = detectSevaTypeFromUrl(usable[0].url);
+        if (tabSeva) setFilterSeva(tabSeva);
         const info = await detectFormOnTab(chosen);
         setDetection(info);
         notify(`Detected ${info.detectedRows} pilgrim row(s) on "${info.title}".`, 'success');
@@ -140,6 +205,9 @@ export function AutofillModule({ initialGroupId }: Props) {
     setScanning(true);
     setResult(null);
     try {
+      const targetUrl = tabs.find((t) => t.id === tabId)?.url;
+      const nextSeva = detectSevaTypeFromUrl(targetUrl);
+      if (nextSeva) setFilterSeva(nextSeva);
       const info = await detectFormOnTab(tabId);
       setDetection(info);
     } catch (err) {
@@ -161,11 +229,14 @@ export function AutofillModule({ initialGroupId }: Props) {
     setFilling(true);
     setResult(null);
     try {
+      const chosenUrl = tabs.find((t) => t.id === selectedTabId)?.url;
       const res = await runAutofillOnTab(
         selectedTabId,
         selectedPilgrims,
         settings.autofill,
-        settings.customSelectors
+        settings.customSelectors,
+        chosenUrl,
+        selectedGroup?.generalDetails ?? null
       );
       setResult(res);
       await logActivity({
@@ -215,19 +286,61 @@ export function AutofillModule({ initialGroupId }: Props) {
             </div>
 
             <div>
-              <Label htmlFor="af-group">Family Group / Custom Set</Label>
+              <Label htmlFor="af-seva">1. Filter by Seva Type</Label>
+              <Select
+                id="af-seva"
+                value={filterSeva}
+                onChange={(e) => {
+                  const next = e.target.value as 'ALL' | SevaTypeId;
+                  setFilterSeva(next);
+                  setResult(null);
+                  const matching =
+                    next === 'ALL'
+                      ? vault.groups
+                      : vault.groups.filter((g) => (g.sevaType ?? DEFAULT_SEVA_TYPE) === next);
+                  if (matching.length > 0 && !matching.some((g) => g.id === selectedGroupId)) {
+                    setSelectedGroupId(matching[0].id);
+                  } else if (matching.length === 0) {
+                    setSelectedGroupId('CUSTOM');
+                  }
+                }}
+              >
+                <option value="ALL">All Seva Types ({vault.groups.length})</option>
+                {SEVA_TYPES.map((s) => {
+                  const cnt = vault.groups.filter(
+                    (g) => (g.sevaType ?? DEFAULT_SEVA_TYPE) === s.id
+                  ).length;
+                  return (
+                    <option key={s.id} value={s.id}>
+                      {s.shortLabel} ({cnt})
+                    </option>
+                  );
+                })}
+              </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="af-group">2. Select Group</Label>
               <Select
                 id="af-group"
                 value={selectedGroupId}
                 onChange={(e) => handleGroupChange(e.target.value)}
               >
-                {vault.groups.map((g) => (
+                {filteredGroups.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name} ({g.pilgrimIds.length} member{g.pilgrimIds.length === 1 ? '' : 's'})
                   </option>
                 ))}
                 <option value="CUSTOM">Custom Ad-Hoc Selection…</option>
               </Select>
+              {selectedGroup?.generalDetails && Object.keys(selectedGroup.generalDetails).length > 0 && (
+                <div className="mt-2 rounded-xl bg-saffron-50 border border-saffron-200 px-3 py-2 text-[11px] text-saffron-700">
+                  <span className="font-bold">General Details ({getSevaConfig(selectedGroup.sevaType ?? DEFAULT_SEVA_TYPE).shortLabel}): </span>
+                  <span className="text-sandal-700">
+                    {Object.values(selectedGroup.generalDetails).filter(Boolean).slice(0, 4).join(' · ')}
+                  </span>
+                </div>
+              )}
             </div>
 
             {selectedGroupId === 'CUSTOM' && (

@@ -2,15 +2,52 @@ export type Gender = 'Male' | 'Female' | 'Transgender';
 
 export type IdProofType = 'Aadhaar Card';
 
+export type SevaTypeId =
+  | 'special-entry-darshan'
+  | 'arjitha-seva'
+  | 'seva-electronic-dip'
+  | 'divyanugraha-homam'
+  | 'virtual-seva'
+  | 'accommodation'
+  | 'angapradakshinam'
+  | 'sr-citizen-darshan'
+  | 'ammavari-sed';
+
+export type SevaExtraFieldKey =
+  | 'gothram'
+  | 'email'
+  | 'mobile'
+  | 'city'
+  | 'state'
+  | 'country'
+  | 'pincode'
+  | 'address';
+
+export type SevaExtraDetails = Partial<Record<SevaExtraFieldKey, string>>;
+
 export interface PilgrimProfile {
   id: string;
   name: string;
   age: number;
+  dob?: string; // YYYY-MM-DD (optional helper; auto-calculates age & fills DOB if a seva asks)
   gender: Gender;
   idProofType: IdProofType;
   idProofNumber: string;
   relation?: string;
   notes?: string;
+  /** Active Seva configuration selected for this profile */
+  sevaType?: SevaTypeId;
+  /** Per-Seva saved extra field values so switching Sevas never loses previously entered data */
+  sevaConfigs?: Partial<Record<SevaTypeId, SevaExtraDetails>>;
+  // Flat compatibility mirror of general / seva-specific fields
+  gothram?: string;
+  email?: string;
+  mobile?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  pincode?: string;
+  address?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -21,6 +58,9 @@ export interface PilgrimGroup {
   id: string;
   name: string;
   kind: GroupKind;
+  sevaType?: SevaTypeId;
+  /** Single authoritative General / Seva Details entered once for this entire group */
+  generalDetails?: SevaExtraDetails;
   description?: string;
   /** Ordered array of pilgrim IDs (maps directly to booking slot #1..#6) */
   pilgrimIds: string[];
@@ -195,12 +235,24 @@ export type RuntimeMessage =
         pilgrims: Array<{
           name: string;
           age: number;
+          dob?: string;
           gender: Gender;
           idProofType: IdProofType;
           idProofNumber: string;
+          sevaType?: SevaTypeId;
+          sevaConfigs?: Partial<Record<SevaTypeId, SevaExtraDetails>>;
+          gothram?: string;
+          email?: string;
+          mobile?: string;
+          city?: string;
+          state?: string;
+          country?: string;
+          pincode?: string;
+          address?: string;
         }>;
         options: ExtensionSettings['autofill'];
         customSelectors: SelectorOverrides;
+        detectedSevaType?: SevaTypeId | null;
       };
     }
   | { type: 'TDA_HIGHLIGHT_FIELDS'; customSelectors?: SelectorOverrides }

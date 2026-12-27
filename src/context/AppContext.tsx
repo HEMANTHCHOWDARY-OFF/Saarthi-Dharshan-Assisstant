@@ -56,6 +56,12 @@ interface AppContextValue {
   upsertGroup: (
     input: Omit<PilgrimGroup, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
   ) => Promise<PilgrimGroup>;
+  saveGroupWithPilgrims: (payload: {
+    group: Omit<PilgrimGroup, 'id' | 'createdAt' | 'updatedAt' | 'pilgrimIds'> & { id?: string };
+    pilgrims: Array<
+      Omit<PilgrimProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+    >;
+  }) => Promise<{ group: PilgrimGroup; savedPilgrims: PilgrimProfile[] }>;
   deleteGroup: (id: string) => Promise<void>;
   upsertRecord: (
     input: Omit<DarshanRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
@@ -243,13 +249,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const now = new Date().toISOString();
       const normalizedNumber = normalizeIdNumber(input.idProofType, input.idProofNumber);
       const existing = input.id ? vault.pilgrims.find((p) => p.id === input.id) : undefined;
+      const cleanedConfigs: NonNullable<PilgrimProfile['sevaConfigs']> = {};
+      if (input.sevaConfigs) {
+        for (const [k, cfg] of Object.entries(input.sevaConfigs)) {
+          if (!cfg) continue;
+          const cleaned: Record<string, string> = {};
+          for (const [fk, fv] of Object.entries(cfg)) {
+            if (typeof fv === 'string' && fv.trim()) cleaned[fk] = fv.trim();
+          }
+          if (Object.keys(cleaned).length > 0) {
+            cleanedConfigs[k as keyof typeof cleanedConfigs] = cleaned;
+          }
+        }
+      }
+
       const profile: PilgrimProfile = {
         ...input,
         name: input.name.trim(),
         age: Number(input.age),
+        dob: input.dob?.trim() || undefined,
         idProofNumber: normalizedNumber,
         relation: input.relation?.trim() || undefined,
         notes: input.notes?.trim() || undefined,
+        sevaType: input.sevaType || 'special-entry-darshan',
+        sevaConfigs:
+          Object.keys(cleanedConfigs).length > 0 ? cleanedConfigs : undefined,
+        gothram: input.gothram?.trim() || undefined,
+        email: input.email?.trim() || undefined,
+        mobile: input.mobile?.trim() || undefined,
+        city: input.city?.trim() || undefined,
+        state: input.state?.trim() || undefined,
+        country: input.country?.trim() || undefined,
+        pincode: input.pincode?.trim() || undefined,
+        address: input.address?.trim() || undefined,
         id: existing ? existing.id : uid('pil'),
         createdAt: existing ? existing.createdAt : now,
         updatedAt: now,
@@ -308,6 +340,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const group: PilgrimGroup = {
         ...input,
         name: input.name.trim(),
+        sevaType: input.sevaType || 'special-entry-darshan',
         description: input.description?.trim() || undefined,
         pilgrimIds: Array.from(new Set(input.pilgrimIds)),
         id: existing ? existing.id : uid('grp'),
@@ -329,6 +362,101 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await persistVault(nextVault);
       notify(existing ? 'Group updated.' : 'Group created.', 'success');
       return group;
+    },
+    [notify, persistVault, vault]
+  );
+
+  const saveGroupWithPilgrims = useCallback(
+    async (payload: {
+      group: Omit<PilgrimGroup, 'id' | 'createdAt' | 'updatedAt' | 'pilgrimIds'> & { id?: string };
+      pilgrims: Array<
+        Omit<PilgrimProfile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+      >;
+    }) => {
+      const now = new Date().toISOString();
+      const nextPilgrims = [...vault.pilgrims];
+      const savedPilgrims: PilgrimProfile[] = [];
+      const memberIds: string[] = [];
+
+      const compactId = (s: string) => s.replace(/\s+/g, '').toUpperCase();
+
+      for (const raw of payload.pilgrims) {
+        const normalizedNumber = normalizeIdNumber(raw.idProofType, raw.idProofNumber);
+        const existingIdx = nextPilgrims.findIndex(
+          (p) =>
+            (raw.id && p.id === raw.id) ||
+            (p.idProofType === raw.idProofType &&
+              compactId(p.idProofNumber) === compactId(normalizedNumber))
+        );
+        const existing = existingIdx >= 0 ? nextPilgrims[existingIdx] : undefined;
+        const profile: PilgrimProfile = {
+          ...(existing ?? {}),
+          ...raw,
+          name: raw.name.trim(),
+          age: Number(raw.age),
+          dob: raw.dob?.trim() || existing?.dob || undefined,
+          idProofNumber: normalizedNumber,
+          relation: raw.relation?.trim() || existing?.relation || undefined,
+          notes: raw.notes?.trim() || existing?.notes || undefined,
+          sevaType: payload.group.sevaType || existing?.sevaType || 'special-entry-darshan',
+          id: existing ? existing.id : uid('pil'),
+          createdAt: existing ? existing.createdAt : now,
+          updatedAt: now,
+        };
+        if (existingIdx >= 0) {
+          nextPilgrims[existingIdx] = profile;
+        } else {
+          nextPilgrims.push(profile);
+        }
+        savedPilgrims.push(profile);
+        if (!memberIds.includes(profile.id)) {
+          memberIds.push(profile.id);
+        }
+      }
+
+      const cleanedGeneral: Record<string, string> = {};
+      if (payload.group.generalDetails) {
+        for (const [k, v] of Object.entries(payload.group.generalDetails)) {
+          if (typeof v === 'string' && v.trim()) cleanedGeneral[k] = v.trim();
+        }
+      }
+
+      const existingGroup = payload.group.id
+        ? vault.groups.find((g) => g.id === payload.group.id)
+        : undefined;
+      const group: PilgrimGroup = {
+        ...payload.group,
+        name: payload.group.name.trim(),
+        sevaType: payload.group.sevaType || 'special-entry-darshan',
+        generalDetails:
+          Object.keys(cleanedGeneral).length > 0 ? cleanedGeneral : undefined,
+        description: payload.group.description?.trim() || undefined,
+        pilgrimIds: memberIds,
+        id: existingGroup ? existingGroup.id : uid('grp'),
+        createdAt: existingGroup ? existingGroup.createdAt : now,
+        updatedAt: now,
+      };
+
+      const nextGroups = existingGroup
+        ? vault.groups.map((g) => (g.id === group.id ? group : g))
+        : [...vault.groups, group];
+
+      const nextVault = appendActivity(
+        { ...vault, pilgrims: nextPilgrims, groups: nextGroups },
+        {
+          kind: 'group',
+          action: existingGroup ? 'Updated Seva group' : 'Created Seva group',
+          detail: `${group.name} (${memberIds.length} pilgrim${memberIds.length === 1 ? '' : 's'})`,
+        }
+      );
+      await persistVault(nextVault);
+      notify(
+        existingGroup
+          ? `Saved changes to "${group.name}".`
+          : `Created "${group.name}" with ${memberIds.length} pilgrim${memberIds.length === 1 ? '' : 's'}.`,
+        'success'
+      );
+      return { group, savedPilgrims };
     },
     [notify, persistVault, vault]
   );
@@ -462,6 +590,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         upsertPilgrim,
         deletePilgrim,
         upsertGroup,
+        saveGroupWithPilgrims,
         deleteGroup,
         upsertRecord,
         deleteRecord,

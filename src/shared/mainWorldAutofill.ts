@@ -6,14 +6,27 @@ import type {
   Gender,
   IdProofType,
   SelectorOverrides,
+  SevaExtraDetails,
+  SevaTypeId,
 } from './types';
 
 export interface MainWorldPilgrimInput {
   name: string;
   age: number;
+  dob?: string;
   gender: Gender;
   idProofType: IdProofType;
   idProofNumber: string;
+  sevaType?: SevaTypeId;
+  sevaConfigs?: Partial<Record<SevaTypeId, SevaExtraDetails>>;
+  gothram?: string;
+  email?: string;
+  mobile?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  pincode?: string;
+  address?: string;
 }
 
 /**
@@ -24,7 +37,9 @@ export interface MainWorldPilgrimInput {
 export async function mainWorldAutofill(
   pilgrims: MainWorldPilgrimInput[],
   options: ExtensionSettings['autofill'],
-  _customSelectors: SelectorOverrides
+  _customSelectors: SelectorOverrides,
+  detectedSevaType?: SevaTypeId | null,
+  groupGeneralDetails?: SevaExtraDetails | null
 ): Promise<AutofillExecutionResult> {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -653,8 +668,128 @@ export async function mainWorldAutofill(
     window.location.hostname
   );
 
+  // --- General / Seva Details auto-fill (Arjitha Seva, Kalyanotsavam, Accommodation, etc.) ---
+  type GeneralKey =
+    | 'gothram'
+    | 'email'
+    | 'mobile'
+    | 'city'
+    | 'state'
+    | 'country'
+    | 'pincode'
+    | 'address';
+
+  const pickGeneralValue = (key: GeneralKey): string => {
+    // Priority 0 (Authoritative): Selected Group's own General Details
+    const groupVal = groupGeneralDetails?.[key];
+    if (typeof groupVal === 'string' && groupVal.trim()) return groupVal.trim();
+
+    const activeSeva = detectedSevaType || null;
+    if (activeSeva) {
+      // Priority 1: First selected pilgrim whose active sevaType matches the open TTD page
+      for (const p of pilgrims) {
+        if (p.sevaType === activeSeva) {
+          const sv = p.sevaConfigs?.[activeSeva]?.[key];
+          if (typeof sv === 'string' && sv.trim()) return sv.trim();
+        }
+      }
+      // Priority 2: Any selected pilgrim who has a saved config for this detected Seva
+      for (const p of pilgrims) {
+        const sv = p.sevaConfigs?.[activeSeva]?.[key];
+        if (typeof sv === 'string' && sv.trim()) return sv.trim();
+      }
+    }
+    // Priority 3: Flat compatibility fallback in slot order (#1 -> #2 -> ...)
+    for (const p of pilgrims) {
+      const v = p[key];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+    return '';
+  };
+
+  const classifyGeneralField = (el: Element): GeneralKey | null => {
+    let labelFor = '';
+    if (el.id) {
+      try {
+        labelFor = document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent || '';
+      } catch {
+        labelFor = '';
+      }
+    }
+    const raw = splitCamel(
+      `${el.getAttribute('label') || ''} ${el.getAttribute('name') || ''} ${el.getAttribute('id') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''} ${labelFor}`
+    )
+      .toLowerCase()
+      .replace(/[*_:-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!raw) return null;
+    if (/\b(captcha|otp|cvv|card|upi|payment|password|transaction)\b/.test(raw)) return null;
+    if (/\b(gothram|gotram|gotra)\b/.test(raw)) return 'gothram';
+    if (/\b(email|e mail|email address)\b/.test(raw)) return 'email';
+    if (/\b(pincode|pin code|postal code|zip code|zip)\b/.test(raw)) return 'pincode';
+    if (/\b(mobile|phone|contact number|mobile number)\b/.test(raw)) return 'mobile';
+    if (/\b(city|town)\b/.test(raw)) return 'city';
+    if (/\b(state)\b/.test(raw)) return 'state';
+    if (/\b(country)\b/.test(raw)) return 'country';
+    if (/\b(address|street|door no)\b/.test(raw) && !/\bemail\b/.test(raw)) return 'address';
+    return null;
+  };
+
+  const reports: AutofillRowReport[] = [];
+  let filledFields = 0;
+  let skippedFields = 0;
+  let missingFields = 0;
+  let filledPilgrims = 0;
+
+  const generalCandidates = Array.from(
+    document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input:not([type="hidden"]), select, textarea'
+    )
+  ).filter(isVisible);
+
+  const generalFilled = new Set<GeneralKey>();
+  const generalFieldReports: AutofillFieldReport[] = [];
+
+  for (const el of generalCandidates) {
+    const gKey = classifyGeneralField(el);
+    if (!gKey || generalFilled.has(gKey)) continue;
+    const val = pickGeneralValue(gKey);
+    if (!val) continue;
+    if (el instanceof HTMLInputElement && el.disabled) continue;
+    if (options.skipAlreadyFilled && el.value.trim()) {
+      generalFilled.add(gKey);
+      skippedFields++;
+      continue;
+    }
+
+    let ok = false;
+    if (el instanceof HTMLSelectElement) {
+      ok = setNativeSelectValue(el, [val.toLowerCase()]);
+    } else if (el instanceof HTMLInputElement && el.readOnly) {
+      const res = await selectReactCustomDropdown(el, [val.toLowerCase()]);
+      ok = res.ok;
+    } else {
+      ok = await setReactInputValue(el, val);
+    }
+    highlight(el, ok ? 'filled' : 'missing');
+    generalFilled.add(gKey);
+    if (ok) {
+      filledFields++;
+      generalFieldReports.push({ field: 'name', status: 'filled', detail: `${gKey}: ${val}` });
+    }
+  }
+
+  if (generalFieldReports.length > 0) {
+    reports.push({
+      slotIndex: 0,
+      pilgrimName: 'General / Seva Details',
+      fields: generalFieldReports,
+    });
+  }
+
   const rows = detectRows();
-  if (rows.length === 0) {
+  if (rows.length === 0 && filledFields === 0) {
     return {
       ok: false,
       message: 'No pilgrim form rows detected on this page.',
@@ -666,12 +801,6 @@ export async function mainWorldAutofill(
       timestamp: new Date().toISOString(),
     };
   }
-
-  const reports: AutofillRowReport[] = [];
-  let filledFields = 0;
-  let skippedFields = 0;
-  let missingFields = 0;
-  let filledPilgrims = 0;
 
   for (let i = 0; i < pilgrims.length; i++) {
     const p = pilgrims[i];

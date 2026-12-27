@@ -1,4 +1,5 @@
 import { mainWorldAutofill } from './mainWorldAutofill';
+import { detectSevaTypeFromUrl } from './sevaConfig';
 import type {
   AutofillExecutionResult,
   DashboardTab,
@@ -7,6 +8,8 @@ import type {
   PilgrimProfile,
   RuntimeMessage,
   SelectorOverrides,
+  SevaExtraDetails,
+  SevaTypeId,
 } from './types';
 
 export interface ActiveTabInfo {
@@ -54,14 +57,28 @@ export async function runAutofillOnTab(
   tabId: number,
   pilgrims: PilgrimProfile[],
   options: ExtensionSettings['autofill'],
-  customSelectors: SelectorOverrides
+  customSelectors: SelectorOverrides,
+  tabUrl?: string,
+  groupGeneralDetails?: SevaExtraDetails | null
 ): Promise<AutofillExecutionResult> {
+  const detectedSevaType: SevaTypeId | null = detectSevaTypeFromUrl(tabUrl);
   const payloadPilgrims = pilgrims.map((p) => ({
     name: p.name,
     age: p.age,
+    dob: p.dob,
     gender: p.gender,
     idProofType: p.idProofType,
     idProofNumber: p.idProofNumber,
+    sevaType: p.sevaType,
+    sevaConfigs: p.sevaConfigs,
+    gothram: p.gothram,
+    email: p.email,
+    mobile: p.mobile,
+    city: p.city,
+    state: p.state,
+    country: p.country,
+    pincode: p.pincode,
+    address: p.address,
   }));
 
   const hasCustomSelectors = Object.values(customSelectors).some((v) =>
@@ -80,7 +97,13 @@ export async function runAutofillOnTab(
         target: { tabId },
         world: 'MAIN',
         func: mainWorldAutofill,
-        args: [payloadPilgrims, options, customSelectors],
+        args: [
+          payloadPilgrims,
+          options,
+          customSelectors,
+          detectedSevaType,
+          groupGeneralDetails ?? null,
+        ],
       });
       const out = results?.[0]?.result as AutofillExecutionResult | undefined;
       if (out && typeof out.ok === 'boolean') {
@@ -97,6 +120,7 @@ export async function runAutofillOnTab(
       pilgrims: payloadPilgrims,
       options,
       customSelectors,
+      detectedSevaType,
     },
   });
 }
@@ -127,8 +151,16 @@ export async function getDiagnosticsFromTab(
   });
 }
 
-export function openDashboardTab(tab?: DashboardTab): void {
-  const query = tab ? `?tab=${encodeURIComponent(tab)}` : '';
+export function openDashboardTab(tab?: DashboardTab, queryParams?: Record<string, string>): void {
+  const params = new URLSearchParams();
+  if (tab) params.set('tab', tab);
+  if (queryParams) {
+    for (const [k, v] of Object.entries(queryParams)) {
+      params.set(k, v);
+    }
+  }
+  const qs = params.toString();
+  const query = qs ? `?${qs}` : '';
   if (typeof chrome !== 'undefined' && chrome.runtime?.getURL && chrome.tabs?.create) {
     chrome.tabs.create({ url: chrome.runtime.getURL(`dashboard.html${query}`) });
     return;

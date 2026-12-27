@@ -68,8 +68,9 @@ export function createSampleVault(): VaultData {
     groups: [
       {
         id: 'grp_sample_family',
-        name: 'Primary Family',
+        name: 'Group 1 — Family',
         kind: 'family',
+        sevaType: 'special-entry-darshan',
         description: 'Full family set for Special Entry Darshan (4 members)',
         pilgrimIds: [p1.id, p2.id, p3.id, p4.id],
         colorTag: 'maroon',
@@ -78,8 +79,9 @@ export function createSampleVault(): VaultData {
       },
       {
         id: 'grp_sample_couple',
-        name: 'Quick Couple Set',
+        name: 'Group 2 — Couple',
         kind: 'set',
+        sevaType: 'special-entry-darshan',
         description: 'Reusable pair set without duplicating profiles',
         pilgrimIds: [p1.id, p2.id],
         colorTag: 'saffron',

@@ -61,15 +61,15 @@ export function WelcomeDashboard({ onNavigate, onStartAutofillWithGroup }: Props
   }> = [
     {
       tab: 'pilgrims',
-      title: 'Saved Pilgrims',
-      desc: 'Add & validate the 5 TTD details once.',
+      title: 'Saved Seva Details',
+      desc: 'Pick a Seva card to enter its matching details.',
       icon: <Users className="w-4 h-4" />,
       accent: 'bg-maroon-50 text-maroon-700',
     },
     {
       tab: 'groups',
-      title: 'Family & Sets',
-      desc: 'Organize reusable sets without duplicates.',
+      title: 'Seva Groups',
+      desc: 'Create Group 1, Group 2 per Seva type.',
       icon: <UsersRound className="w-4 h-4" />,
       accent: 'bg-saffron-50 text-saffron-700',
     },

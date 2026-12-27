@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bug,
@@ -7,6 +7,7 @@ import {
   FlaskConical,
   LayoutDashboard,
   Lock,
+  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -26,10 +27,17 @@ import {
   runAutofillOnTab,
   type ActiveTabInfo,
 } from '../shared/extensionBridge';
+import {
+  DEFAULT_SEVA_TYPE,
+  detectSevaTypeFromUrl,
+  getSevaConfig,
+  SEVA_TYPES,
+} from '../shared/sevaConfig';
 import type {
   AutofillExecutionResult,
   DetectedFormSummary,
   PilgrimProfile,
+  SevaTypeId,
 } from '../shared/types';
 import { isSandboxUrl, isSupportedTtdUrl } from '../shared/utils';
 import { maskIdNumber, validatePilgrim } from '../shared/validation';
@@ -39,29 +47,72 @@ function PopupContent() {
     useApp();
   const [activeTab, setActiveTab] = useState<ActiveTabInfo | null>(null);
   const [detection, setDetection] = useState<DetectedFormSummary | null>(null);
+  const [selectedSeva, setSelectedSeva] = useState<'ALL' | SevaTypeId>('ALL');
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [result, setResult] = useState<AutofillExecutionResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [diagCopied, setDiagCopied] = useState(false);
   const [passInput, setPassInput] = useState('');
   const [passError, setPassError] = useState('');
+  const lastSyncedUrlRef = useRef<string>('');
+
+  const detectedSevaType = useMemo(
+    () => detectSevaTypeFromUrl(activeTab?.url),
+    [activeTab?.url]
+  );
+
+  const detectedSevaDef = useMemo(
+    () => (detectedSevaType ? getSevaConfig(detectedSevaType) : null),
+    [detectedSevaType]
+  );
+
+  // Auto-switch Seva Type whenever the active website URL changes (supports SPA navigation & tab switching)
+  useEffect(() => {
+    const url = activeTab?.url ?? '';
+    if (!url || url === lastSyncedUrlRef.current) return;
+    lastSyncedUrlRef.current = url;
+    const nextSeva = detectSevaTypeFromUrl(url);
+    if (nextSeva) {
+      setSelectedSeva(nextSeva);
+      setResult(null);
+    }
+  }, [activeTab?.url]);
+
+  const filteredGroups = useMemo(() => {
+    if (selectedSeva === 'ALL') return vault.groups;
+    return vault.groups.filter(
+      (g) => (g.sevaType ?? DEFAULT_SEVA_TYPE) === selectedSeva
+    );
+  }, [vault.groups, selectedSeva]);
 
   useEffect(() => {
-    if (!loading) {
-      const preferred =
-        settings.selectedGroupIdForAutofill &&
-        vault.groups.some((g) => g.id === settings.selectedGroupIdForAutofill)
-          ? settings.selectedGroupIdForAutofill
-          : vault.groups[0]?.id ?? '';
-      setSelectedGroupId(preferred);
+    if (loading) return;
+    if (filteredGroups.length === 0) {
+      setSelectedGroupId('');
+      return;
     }
-  }, [loading, settings.selectedGroupIdForAutofill, vault.groups]);
+    const stillValid = filteredGroups.some((g) => g.id === selectedGroupId);
+    if (stillValid) return;
+    const preferred =
+      settings.selectedGroupIdForAutofill &&
+      filteredGroups.some((g) => g.id === settings.selectedGroupIdForAutofill)
+        ? settings.selectedGroupIdForAutofill
+        : filteredGroups[0].id;
+    setSelectedGroupId(preferred);
+  }, [loading, filteredGroups, selectedGroupId, settings.selectedGroupIdForAutofill]);
 
-  const inspectActiveTab = async () => {
+  const inspectActiveTab = useCallback(async () => {
     const tab = await getActiveTab();
-    setActiveTab(tab);
-    setDetection(null);
-    if (!tab) return;
+    setActiveTab((prev) => {
+      if (prev && tab && prev.id === tab.id && prev.url === tab.url && prev.title === tab.title) {
+        return prev;
+      }
+      return tab;
+    });
+    if (!tab) {
+      setDetection(null);
+      return;
+    }
     if (isSupportedTtdUrl(tab.url) || isSandboxUrl(tab.url)) {
       try {
         const info = await detectFormOnTab(tab.id);
@@ -69,21 +120,89 @@ function PopupContent() {
       } catch {
         setDetection(null);
       }
+    } else {
+      setDetection(null);
     }
-  };
+  }, []);
 
   useEffect(() => {
     inspectActiveTab();
-  }, []);
+
+    // Watch live URL changes & tab switches while the popup is open
+    const hasTabsEvents = typeof chrome !== 'undefined' && Boolean(chrome.tabs?.onUpdated);
+    const onUpdated = (
+      tabId: number,
+      changeInfo: chrome.tabs.TabChangeInfo,
+      tab: chrome.tabs.Tab
+    ) => {
+      if (!tab.active) return;
+      if (changeInfo.url || changeInfo.status === 'complete') {
+        setActiveTab({ id: tabId, url: tab.url ?? changeInfo.url ?? '', title: tab.title ?? '' });
+        if (changeInfo.status === 'complete' || changeInfo.url) {
+          inspectActiveTab();
+        }
+      }
+    };
+    const onActivated = () => {
+      inspectActiveTab();
+    };
+
+    if (hasTabsEvents) {
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      chrome.tabs.onActivated.addListener(onActivated);
+    }
+
+    // Light safety poll while popup stays open for SPA pushState URL updates
+    const interval = window.setInterval(async () => {
+      const tab = await getActiveTab();
+      if (!tab) return;
+      setActiveTab((prev) => {
+        if (prev?.id === tab.id && prev?.url === tab.url) return prev;
+        // URL changed — re-detect form rows automatically too
+        if (isSupportedTtdUrl(tab.url) || isSandboxUrl(tab.url)) {
+          detectFormOnTab(tab.id)
+            .then(setDetection)
+            .catch(() => setDetection(null));
+        } else {
+          setDetection(null);
+        }
+        return tab;
+      });
+    }, 900);
+
+    return () => {
+      window.clearInterval(interval);
+      if (hasTabsEvents) {
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        chrome.tabs.onActivated.removeListener(onActivated);
+      }
+    };
+  }, [inspectActiveTab]);
+
+  const selectedGroup = useMemo(
+    () => filteredGroups.find((g) => g.id === selectedGroupId) ?? null,
+    [filteredGroups, selectedGroupId]
+  );
 
   const selectedPilgrims: PilgrimProfile[] = useMemo(() => {
-    const group = vault.groups.find((g) => g.id === selectedGroupId);
-    const ids = group ? group.pilgrimIds : [];
+    const ids = selectedGroup ? selectedGroup.pilgrimIds : [];
     return ids
       .map((id) => vault.pilgrims.find((p) => p.id === id))
       .filter((p): p is PilgrimProfile => Boolean(p))
       .slice(0, MAX_PILGRIMS_PER_BOOKING);
-  }, [vault.groups, vault.pilgrims, selectedGroupId]);
+  }, [vault.pilgrims, selectedGroup]);
+
+  const activeSevaDef = useMemo(() => {
+    if (selectedSeva !== 'ALL') return getSevaConfig(selectedSeva);
+    if (selectedGroup?.sevaType) return getSevaConfig(selectedGroup.sevaType);
+    return detectedSevaDef;
+  }, [selectedSeva, selectedGroup, detectedSevaDef]);
+
+  const groupGeneralEntries = useMemo(() => {
+    const g = selectedGroup?.generalDetails;
+    if (!g) return [];
+    return Object.entries(g).filter(([, v]) => typeof v === 'string' && v.trim());
+  }, [selectedGroup]);
 
   const hasErrors = useMemo(
     () => selectedPilgrims.some((p) => !validatePilgrim(p).valid),
@@ -103,13 +222,15 @@ function PopupContent() {
         activeTab.id,
         selectedPilgrims,
         settings.autofill,
-        settings.customSelectors
+        settings.customSelectors,
+        activeTab.url,
+        selectedGroup?.generalDetails ?? null
       );
       setResult(res);
       await logActivity({
         kind: 'autofill',
         action: 'Popup autofill executed',
-        detail: `${res.filledPilgrims} pilgrim(s), ${res.filledFields} field(s) filled.`,
+        detail: `${selectedGroup?.name ?? 'Group'}: ${res.filledPilgrims} pilgrim(s), ${res.filledFields} field(s) filled.`,
       });
     } catch (err) {
       setResult({
@@ -212,7 +333,7 @@ function PopupContent() {
         </div>
         <button
           type="button"
-          onClick={() => openDashboardTab('dashboard')}
+          onClick={() => openDashboardTab('groups')}
           title="Open Full Dashboard"
           className="p-2 rounded-xl bg-white/10 hover:bg-white/20 transition shrink-0"
         >
@@ -221,7 +342,7 @@ function PopupContent() {
       </header>
 
       {/* Body */}
-      <div className="flex-1 p-4 space-y-3.5 overflow-y-auto">
+      <div className="flex-1 p-4 space-y-3 overflow-y-auto">
         {/* Page Status */}
         <div className="bg-white rounded-2xl border border-ivory-300 p-3 shadow-card">
           <div className="flex items-center justify-between gap-2">
@@ -236,12 +357,21 @@ function PopupContent() {
                 }`}
               />
               <div className="min-w-0">
-                <div className="text-xs font-bold text-sandal-900 truncate">
-                  {canFillCurrentTab
-                    ? isSandboxUrl(activeTab?.url)
-                      ? 'TTD Test Sandbox Detected'
-                      : 'TTD Portal Detected'
-                    : 'Open a TTD booking page'}
+                <div className="text-xs font-bold text-sandal-900 truncate flex items-center gap-1.5">
+                  <span className="truncate">
+                    {canFillCurrentTab
+                      ? isSandboxUrl(activeTab?.url)
+                        ? 'TTD Test Sandbox Detected'
+                        : detectedSevaDef
+                        ? detectedSevaDef.shortLabel
+                        : 'TTD Portal Detected'
+                      : 'Open a TTD booking page'}
+                  </span>
+                  {detectedSevaDef && (
+                    <Badge variant={detectedSevaDef.extraFields.length > 0 ? 'saffron' : 'emerald'}>
+                      Detected
+                    </Badge>
+                  )}
                 </div>
                 <div className="text-[11px] text-sandal-500 truncate">
                   {detection
@@ -285,46 +415,139 @@ function PopupContent() {
           )}
         </div>
 
-        {/* Group Selector + Preview */}
-        <div className="bg-white rounded-2xl border border-ivory-300 p-3.5 shadow-card space-y-3">
+        {/* 2-Step Filter: Seva Type -> Group */}
+        <div className="bg-white rounded-2xl border border-ivory-300 p-3.5 shadow-card space-y-2.5">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-sandal-500">
-                Select Family / Set
+              <label className="text-[11px] font-bold uppercase tracking-wider text-sandal-500 flex items-center gap-1.5">
+                1. Seva Type
+                {detectedSevaType && selectedSeva === detectedSevaType && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-bold normal-case tracking-normal">
+                    Auto
+                  </span>
+                )}
               </label>
               <button
                 type="button"
-                onClick={() => openDashboardTab('groups')}
-                className="text-[11px] font-semibold text-maroon-700 hover:underline"
+                onClick={() =>
+                  openDashboardTab(
+                    'groups',
+                    selectedSeva !== 'ALL'
+                      ? { create: '1', seva: selectedSeva }
+                      : { create: '1' }
+                  )
+                }
+                className="text-[11px] font-semibold text-maroon-700 hover:underline flex items-center gap-0.5"
               >
-                Manage
+                <Plus className="w-3 h-3" /> New Group
               </button>
             </div>
             <Select
-              value={selectedGroupId}
+              className="h-9 text-xs"
+              value={selectedSeva}
               onChange={(e) => {
-                setSelectedGroupId(e.target.value);
+                setSelectedSeva(e.target.value as 'ALL' | SevaTypeId);
                 setResult(null);
-                updateSettings((prev) => ({
-                  ...prev,
-                  selectedGroupIdForAutofill: e.target.value,
-                }));
               }}
             >
-              {vault.groups.length === 0 ? (
-                <option value="">No groups created</option>
-              ) : (
-                vault.groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name} ({g.pilgrimIds.length})
+              <option value="ALL">All Sevas ({vault.groups.length})</option>
+              {SEVA_TYPES.map((s) => {
+                const count = vault.groups.filter(
+                  (g) => (g.sevaType ?? DEFAULT_SEVA_TYPE) === s.id
+                ).length;
+                return (
+                  <option key={s.id} value={s.id}>
+                    {s.shortLabel} ({count})
                   </option>
-                ))
-              )}
+                );
+              })}
             </Select>
           </div>
 
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-sandal-500 mb-1">
+              2. Group
+            </label>
+            {filteredGroups.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-ivory-400 bg-ivory-50 p-2.5 text-center space-y-2">
+                <p className="text-[11px] text-sandal-600">
+                  No groups saved for{' '}
+                  <strong>
+                    {selectedSeva === 'ALL'
+                      ? 'any Seva'
+                      : getSevaConfig(selectedSeva).shortLabel}
+                  </strong>{' '}
+                  yet.
+                </p>
+                <Button
+                  size="sm"
+                  className="w-full"
+                  onClick={() =>
+                    openDashboardTab(
+                      'groups',
+                      selectedSeva !== 'ALL'
+                        ? { create: '1', seva: selectedSeva }
+                        : { create: '1' }
+                    )
+                  }
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create{' '}
+                  {selectedSeva === 'ALL'
+                    ? 'Seva Group'
+                    : `${getSevaConfig(selectedSeva).shortLabel} Group`}
+                </Button>
+              </div>
+            ) : (
+              <Select
+                className="h-9 text-xs"
+                value={selectedGroupId}
+                onChange={(e) => {
+                  setSelectedGroupId(e.target.value);
+                  setResult(null);
+                  updateSettings((prev) => ({
+                    ...prev,
+                    selectedGroupIdForAutofill: e.target.value,
+                  }));
+                }}
+              >
+                {filteredGroups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name} ({g.pilgrimIds.length})
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
+
+          {/* Selected Group's General Details preview (for Sevas that ask for them) */}
+          {selectedGroup &&
+            activeSevaDef &&
+            activeSevaDef.extraFields.length > 0 && (
+              <div className="rounded-xl bg-saffron-50 border border-saffron-200 px-2.5 py-1.5 text-[11px] text-saffron-700">
+                <div className="font-bold">
+                  General Details ({selectedGroup.name})
+                </div>
+                {groupGeneralEntries.length > 0 ? (
+                  <div className="text-[10px] text-sandal-700 truncate mt-0.5">
+                    {groupGeneralEntries
+                      .slice(0, 3)
+                      .map(([, v]) => v)
+                      .join(' · ')}
+                    {groupGeneralEntries.length > 3
+                      ? ` (+${groupGeneralEntries.length - 3} more)`
+                      : ''}
+                  </div>
+                ) : (
+                  <div className="text-[10px] mt-0.5">
+                    Not entered yet — edit {selectedGroup.name} to add Gothram/Email/City.
+                  </div>
+                )}
+              </div>
+            )}
+
           {selectedPilgrims.length > 0 && (
-            <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+            <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
               {selectedPilgrims.map((p, idx) => {
                 const valid = validatePilgrim(p).valid;
                 return (
@@ -340,7 +563,7 @@ function PopupContent() {
                         {p.name}
                       </div>
                       <div className="text-[10px] text-sandal-500 truncate">
-                        {p.age} · {p.gender} · {p.idProofType} ({maskIdNumber(p.idProofType, p.idProofNumber)})
+                        {p.age} · {p.gender} · {maskIdNumber(p.idProofType, p.idProofNumber)}
                       </div>
                     </div>
                     {valid ? (
@@ -357,7 +580,12 @@ function PopupContent() {
           <Button
             className="w-full"
             size="lg"
-            disabled={busy || !canFillCurrentTab || selectedPilgrims.length === 0 || hasErrors}
+            disabled={
+              busy ||
+              !canFillCurrentTab ||
+              selectedPilgrims.length === 0 ||
+              hasErrors
+            }
             onClick={handleAutofill}
           >
             <Zap className="w-4 h-4" />
@@ -376,15 +604,21 @@ function PopupContent() {
             >
               <div className="font-semibold">{result.message}</div>
               {result.rows.some((r) =>
-                r.fields.some((f) => f.status === 'missing' || f.status === 'mismatch')
+                r.fields.some(
+                  (f) => f.status === 'missing' || f.status === 'mismatch'
+                )
               ) && (
                 <div className="text-[10px] mt-1.5 space-y-0.5 text-sandal-700 bg-white/70 rounded-lg p-1.5 border border-ivory-200">
                   {result.rows
                     .flatMap((r) =>
                       r.fields
-                        .filter((f) => f.status === 'missing' || f.status === 'mismatch')
+                        .filter(
+                          (f) => f.status === 'missing' || f.status === 'mismatch'
+                        )
                         .slice(0, 3)
-                        .map((f) => `#${r.slotIndex} ${f.field}: ${f.detail || f.status}`)
+                        .map(
+                          (f) => `#${r.slotIndex} ${f.field}: ${f.detail || f.status}`
+                        )
                     )
                     .slice(0, 4)
                     .map((line, i) => (
@@ -427,7 +661,7 @@ function PopupContent() {
           Local Encrypted
         </span>
         <div className="flex items-center gap-2">
-          <Badge variant="neutral">{vault.pilgrims.length} pilgrims</Badge>
+          <Badge variant="neutral">{vault.groups.length} groups</Badge>
           <button
             type="button"
             onClick={() => openDashboardTab('dashboard')}
