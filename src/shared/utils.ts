@@ -69,7 +69,19 @@ export function isSupportedTtdUrl(url?: string): boolean {
 
 export function isSandboxUrl(url?: string): boolean {
   if (!url) return false;
-  return url.includes('sandbox.html');
+  try {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
+      const extSandbox = chrome.runtime.getURL('sandbox.html');
+      if (url.startsWith(extSandbox)) return true;
+    }
+    const parsed = new URL(url);
+    return (
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+      parsed.pathname.endsWith('/sandbox.html')
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function downloadTextFile(filename: string, content: string, mime = 'application/json') {
@@ -85,7 +97,10 @@ export function downloadTextFile(filename: string, content: string, mime = 'appl
 }
 
 export function csvEscape(value: string | number | undefined): string {
-  const s = value === undefined || value === null ? '' : String(value);
+  let s = value === undefined || value === null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }

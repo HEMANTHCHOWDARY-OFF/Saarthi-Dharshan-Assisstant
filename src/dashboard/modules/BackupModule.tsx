@@ -251,7 +251,7 @@ export function BackupModule() {
               <Badge variant="emerald">AES-GCM 256</Badge>
             </div>
             <p className="text-xs text-sandal-500">
-              Protects Aadhaar, Voter ID, and Driving License numbers with a passphrase before saving to disk.
+              Protects Aadhaar numbers and pilgrim details with a passphrase before saving to disk.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

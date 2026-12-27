@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS, EMPTY_VAULT } from '../shared/constants';
 import { createSampleVault } from '../shared/sampleData';
 import {
@@ -80,10 +80,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
   const [lockedEnvelope, setLockedEnvelope] = useState<EncryptedEnvelope | null>(null);
+  const [vaultDecryptError, setVaultDecryptError] = useState<string | null>(null);
   const [activePassphrase, setActivePassphrase] = useState<string | null>(null);
   const [encryptionMode, setEncryptionMode] = useState<'passphrase' | 'device-key'>('device-key');
   const [vault, setVault] = useState<VaultData>(EMPTY_VAULT);
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
+  const settingsRef = useRef<ExtensionSettings>(DEFAULT_SETTINGS);
+  const vaultRef = useRef<VaultData>(EMPTY_VAULT);
   const [storageBytes, setStorageBytes] = useState(0);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -115,6 +118,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (state.locked && state.envelope) {
         setLocked(true);
         setLockedEnvelope(state.envelope);
+      } else if (state.decryptError) {
+        setVaultDecryptError(state.decryptError);
+        if (state.envelope) setLockedEnvelope(state.envelope);
+        setVault(EMPTY_VAULT);
+        notify(state.decryptError, 'error');
       } else if (!seeded && (state.vault?.pilgrims.length ?? 0) === 0) {
         const sample = createSampleVault();
         await saveVault(sample, null);
@@ -158,13 +166,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [activePassphrase, locked, settings.security.masterLockEnabled, settings.security.autoLockMinutes]);
 
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    vaultRef.current = vault;
+  }, [vault]);
+
   const persistVault = useCallback(
-    async (next: VaultData) => {
+    async (next: VaultData, allowOverwrite = false) => {
+      if (vaultDecryptError && !allowOverwrite) {
+        notify(vaultDecryptError, 'error');
+        return;
+      }
+      if (allowOverwrite && vaultDecryptError) {
+        setVaultDecryptError(null);
+      }
+      vaultRef.current = next;
       setVault(next);
       await saveVault(next, activePassphrase);
       refreshStorageStats();
     },
-    [activePassphrase, refreshStorageStats]
+    [activePassphrase, notify, refreshStorageStats, vaultDecryptError]
   );
 
   const unlock = useCallback(
@@ -225,6 +249,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const nextSettings = await disablePassphraseLock(updated);
     setVault(updated);
     setSettings(nextSettings);
+    setVaultDecryptError(null);
     setActivePassphrase(null);
     setLockedEnvelope(null);
     setEncryptionMode('device-key');
@@ -234,12 +259,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateSettings = useCallback(
     async (updater: (prev: ExtensionSettings) => ExtensionSettings) => {
-      const next = updater(settings);
+      const next = updater(settingsRef.current);
+      settingsRef.current = next;
       setSettings(next);
       await saveSettings(next);
       refreshStorageStats();
     },
-    [refreshStorageStats, settings]
+    [refreshStorageStats]
   );
 
   const upsertPilgrim = useCallback(
@@ -544,7 +570,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             detail: activityNote,
           })
         : next;
-      await persistVault(updated);
+      await persistVault(updated, true);
     },
     [persistVault]
   );
@@ -563,6 +589,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await saveVault(EMPTY_VAULT, null);
     setVault(EMPTY_VAULT);
     setSettings(DEFAULT_SETTINGS);
+    setVaultDecryptError(null);
     setActivePassphrase(null);
     setLockedEnvelope(null);
     setLocked(false);

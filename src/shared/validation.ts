@@ -98,25 +98,29 @@ export function validateIdNumber(
           severity: 'error',
           message: `Aadhaar number must be exactly 12 digits (got ${compact.length}).`,
         });
-      } else if (/^[01]/.test(compact)) {
-        issues.push({
-          field: 'idProofNumber',
-          severity: 'warning',
-          message: 'Standard Indian Aadhaar numbers usually start with digits 2–9.',
-        });
-      } else if (/^(\d)\1{11}$/.test(compact)) {
-        issues.push({
-          field: 'idProofNumber',
-          severity: 'warning',
-          message: 'Aadhaar number looks like repeated placeholder digits.',
-        });
-      } else if (!isValidAadhaarVerhoeff(compact)) {
-        issues.push({
-          field: 'idProofNumber',
-          severity: 'error',
-          message:
-            'Invalid Aadhaar checksum (Verhoeff). Double-check for typos — TTD will reject this number.',
-        });
+      } else {
+        if (/^[01]/.test(compact)) {
+          issues.push({
+            field: 'idProofNumber',
+            severity: 'warning',
+            message: 'Standard Indian Aadhaar numbers usually start with digits 2–9.',
+          });
+        }
+        if (/^(\d)\1{11}$/.test(compact)) {
+          issues.push({
+            field: 'idProofNumber',
+            severity: 'warning',
+            message: 'Aadhaar number looks like repeated placeholder digits.',
+          });
+        }
+        if (!isValidAadhaarVerhoeff(compact)) {
+          issues.push({
+            field: 'idProofNumber',
+            severity: 'error',
+            message:
+              'Invalid Aadhaar checksum (Verhoeff). Double-check for typos — TTD will reject this number.',
+          });
+        }
       }
       break;
     }

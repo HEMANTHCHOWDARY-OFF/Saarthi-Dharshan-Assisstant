@@ -190,6 +190,7 @@ export interface VaultLoadResult {
   envelope?: EncryptedEnvelope;
   vault?: VaultData;
   encryptionMode: 'passphrase' | 'device-key';
+  decryptError?: string;
 }
 
 export async function loadVaultState(): Promise<VaultLoadResult> {
@@ -220,8 +221,10 @@ export async function loadVaultState(): Promise<VaultLoadResult> {
     } catch {
       return {
         locked: false,
-        vault: { ...EMPTY_VAULT },
+        envelope: raw,
         encryptionMode: 'device-key',
+        decryptError:
+          'Stored vault could not be decrypted with the current device key. Automatic saves are paused to prevent overwriting your data.',
       };
     }
   }

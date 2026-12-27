@@ -37,7 +37,7 @@ export interface MainWorldPilgrimInput {
 export async function mainWorldAutofill(
   pilgrims: MainWorldPilgrimInput[],
   options: ExtensionSettings['autofill'],
-  _customSelectors: SelectorOverrides,
+  customSelectors: SelectorOverrides,
   detectedSevaType?: SevaTypeId | null,
   groupGeneralDetails?: SevaExtraDetails | null
 ): Promise<AutofillExecutionResult> {
@@ -156,7 +156,11 @@ export async function mainWorldAutofill(
 
     // Attempt 1: Clean native setter + MAIN-world _valueTracker + single InputEvent
     // (Do NOT double-fire props.onChange manually — React already handles the bubbled input event!)
-    applyNative(value, prev === value ? '' : prev);
+    if (options.clearBeforeFill && prev !== '') {
+      applyNative('', prev);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    applyNative(value, options.clearBeforeFill ? '' : prev === value ? '' : prev);
     try {
       el.dispatchEvent(
         new InputEvent('input', {
@@ -307,13 +311,16 @@ export async function mainWorldAutofill(
    * Opens a custom React dropdown (like TTD's <input class="floating-input" readonly />)
    * using MAIN-world React props + native DOM fallbacks, then clicks the matching option.
    */
+  const OPTION_SELECTOR = 'li, div, button, span, p, a, [role="option"], [role="menuitem"]';
+
   const selectReactCustomDropdown = async (
     trigger: HTMLInputElement,
     aliases: string[]
   ): Promise<{ ok: boolean; detail: string }> => {
-    const before = new Set(Array.from(document.querySelectorAll('*')).filter(isVisible));
+    const before = new Set<Element>(
+      Array.from(document.querySelectorAll(OPTION_SELECTOR)).filter(isVisible)
+    );
     const localScope = trigger.parentElement?.parentElement ?? trigger.parentElement;
-    const htmlLenBefore = document.body.innerHTML.length;
 
     const triggerProps = getReactProps(trigger);
     const nextSib = trigger.nextElementSibling as HTMLElement | null;
@@ -517,27 +524,36 @@ export async function mainWorldAutofill(
 
     let found: { el: Element | null; debug: string } = { el: null, debug: 'none' };
     let usedOpener = '';
-    let maxDelta = 0;
+    let addedNodes = 0;
 
-    for (const op of openers) {
-      try {
-        op.run();
-      } catch {
-        continue;
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        addedNodes += m.addedNodes.length;
       }
-      await sleep(250);
-      const delta = document.body.innerHTML.length - htmlLenBefore;
-      if (Math.abs(delta) > Math.abs(maxDelta)) maxDelta = delta;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
 
-      found = findMatchingOptionEl(before, aliases, localScope);
-      if (found.el) {
-        usedOpener = op.name;
-        break;
+    try {
+      for (const op of openers) {
+        try {
+          op.run();
+        } catch {
+          continue;
+        }
+        await sleep(250);
+
+        found = findMatchingOptionEl(before, aliases, localScope);
+        if (found.el) {
+          usedOpener = op.name;
+          break;
+        }
+        if (!found.debug.startsWith('new=[none]') || addedNodes > 0) {
+          usedOpener = op.name;
+          break;
+        }
       }
-      if (!found.debug.startsWith('new=[none]') || delta > 40) {
-        usedOpener = op.name;
-        break;
-      }
+    } finally {
+      observer.disconnect();
     }
 
     if (found.el) {
@@ -557,7 +573,7 @@ export async function mainWorldAutofill(
       return { ok: true, detail: `${trigger.value.trim() || picked} (${usedOpener})` };
     }
 
-    // Include Fiber prop names & HTML length delta so we know exact component structure
+    // Include Fiber prop names & mutation count so we know exact component structure
     const fiberKeys: string[] = [];
     let f = getReactFiber(trigger);
     for (let d = 0; d < 6 && f; d++) {
@@ -571,8 +587,8 @@ export async function mainWorldAutofill(
     return {
       ok: false,
       detail: fiberHit
-        ? `${fiberHit.detail} | Δhtml=${maxDelta}`
-        : `No "${aliases[0]}" (Δhtml=${maxDelta} ${found.debug} ${fiberKeys.slice(0, 3).join(' ')})`,
+        ? `${fiberHit.detail} | +nodes=${addedNodes}`
+        : `No "${aliases[0]}" (+nodes=${addedNodes} ${found.debug} ${fiberKeys.slice(0, 3).join(' ')})`,
     };
   };
 
@@ -585,7 +601,60 @@ export async function mainWorldAutofill(
     idProofNumber?: HTMLInputElement;
   }
 
+  const safeQueryAll = (root: ParentNode, selector?: string): Element[] => {
+    const trimmed = selector?.trim();
+    if (!trimmed) return [];
+    try {
+      return Array.from(root.querySelectorAll(trimmed)).filter(isVisible);
+    } catch {
+      return [];
+    }
+  };
+
   const detectRows = (): Row[] => {
+    // 0. Custom CSS selector overrides (keeps MAIN-world React autofill intact)
+    const hasCustom =
+      customSelectors &&
+      Object.values(customSelectors).some((v) => Boolean(v && v.trim()));
+    if (hasCustom) {
+      if (customSelectors.rowContainer?.trim()) {
+        const containers = safeQueryAll(document, customSelectors.rowContainer);
+        if (containers.length > 0) {
+          return containers
+            .map((c) => {
+              const r: Row = {
+                name: safeQueryAll(c, customSelectors.name)[0] as HTMLInputElement | undefined,
+                age: safeQueryAll(c, customSelectors.age)[0] as HTMLInputElement | undefined,
+                gender: safeQueryAll(c, customSelectors.gender)[0] as HTMLInputElement | HTMLSelectElement | undefined,
+                idProofType: safeQueryAll(c, customSelectors.idProofType)[0] as HTMLInputElement | HTMLSelectElement | undefined,
+                idProofNumber: safeQueryAll(c, customSelectors.idProofNumber)[0] as HTMLInputElement | undefined,
+              };
+              return r;
+            })
+            .filter((r) => r.name || r.age || r.gender || r.idProofType || r.idProofNumber);
+        }
+      }
+      const names = safeQueryAll(document, customSelectors.name) as HTMLInputElement[];
+      const ages = safeQueryAll(document, customSelectors.age) as HTMLInputElement[];
+      const genders = safeQueryAll(document, customSelectors.gender) as Array<HTMLInputElement | HTMLSelectElement>;
+      const idTypes = safeQueryAll(document, customSelectors.idProofType) as Array<HTMLInputElement | HTMLSelectElement>;
+      const idNums = safeQueryAll(document, customSelectors.idProofNumber) as HTMLInputElement[];
+      const maxLen = Math.max(names.length, ages.length, genders.length, idTypes.length, idNums.length);
+      if (maxLen > 0) {
+        const customRows: Row[] = [];
+        for (let i = 0; i < maxLen; i++) {
+          customRows.push({
+            name: names[i],
+            age: ages[i],
+            gender: genders[i],
+            idProofType: idTypes[i],
+            idProofNumber: idNums[i],
+          });
+        }
+        return customRows;
+      }
+    }
+
     const ttdRoot = document.getElementById('pilgrimDetailsError') ?? document;
     const ttdInputs = Array.from(
       ttdRoot.querySelectorAll<HTMLInputElement>('input.floating-input, input[label]')
@@ -594,6 +663,11 @@ export async function mainWorldAutofill(
     if (ttdInputs.length > 0) {
       const map = new Map<string, Row>();
       const order: string[] = [];
+      let currentRowIdx = 0;
+      const getTrailingIndex = (val: string): string | null => {
+        const m = val.match(/(?:^|[_.\-[])(\d+)(?:\]|$)/);
+        return m ? m[1] : null;
+      };
       for (const el of ttdInputs) {
         const lbl = splitCamel(`${el.getAttribute('label') || ''} ${el.getAttribute('name') || ''}`)
           .toLowerCase()
@@ -613,7 +687,23 @@ export async function mainWorldAutofill(
           field = 'name';
         }
         if (!field) continue;
-        const rowKey = el.getAttribute('id') ?? String(order.length);
+
+        const attrId = el.getAttribute('id') || '';
+        const attrName = el.getAttribute('name') || '';
+        const idxHint = getTrailingIndex(attrName) ?? getTrailingIndex(attrId);
+        let rowKey: string;
+        if (idxHint !== null) {
+          rowKey = `idx_${idxHint}`;
+        } else if (/^\d+$/.test(attrId)) {
+          rowKey = attrId;
+        } else {
+          // Group sequentially by advancing to a new row whenever the current row already has this field
+          rowKey = `seq_${currentRowIdx}`;
+          if (map.get(rowKey)?.[field]) {
+            currentRowIdx += 1;
+            rowKey = `seq_${currentRowIdx}`;
+          }
+        }
         if (!map.has(rowKey)) {
           map.set(rowKey, {});
           order.push(rowKey);
@@ -625,8 +715,8 @@ export async function mainWorldAutofill(
         }
       }
       order.sort((a, b) => {
-        const na = Number(a);
-        const nb = Number(b);
+        const na = Number(a.replace(/^(?:idx|seq)_/, ''));
+        const nb = Number(b.replace(/^(?:idx|seq)_/, ''));
         return !Number.isNaN(na) && !Number.isNaN(nb) ? na - nb : a.localeCompare(b);
       });
       return order.map((k) => map.get(k)!);
@@ -641,10 +731,24 @@ export async function mainWorldAutofill(
       const ctrls = Array.from(c.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')).filter(isVisible);
       const row: Row = {};
       for (const el of ctrls) {
+        let labelFor = '';
+        if (el.id) {
+          try {
+            labelFor = document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent || '';
+          } catch {
+            labelFor = '';
+          }
+        }
         const txt = splitCamel(
-          `${el.getAttribute('name') || ''} ${el.getAttribute('id') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''} ${document.querySelector(`label[for="${el.id}"]`)?.textContent || ''}`
+          `${el.getAttribute('name') || ''} ${el.getAttribute('id') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''} ${labelFor}`
         ).toLowerCase();
-        if (/\b(captcha|otp|payment|card|cvv|email|mobile|phone)\b/.test(txt)) continue;
+        if (
+          /\b(captcha|otp|pin|cvv|card number|expiry|password|email|mobile|phone|pincode|address|slot|amount|payment|upi|transaction|gotram|city|state|country)\b/.test(
+            txt
+          )
+        ) {
+          continue;
+        }
         if (/\b(id proof number|id number|id no|proof number|photo id number)\b/.test(txt)) {
           row.idProofNumber = el as HTMLInputElement;
         } else if (/\b(id proof|id type|proof type|photo id)\b/.test(txt)) {

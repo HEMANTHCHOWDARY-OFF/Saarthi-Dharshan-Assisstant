@@ -282,7 +282,14 @@ export function SettingsModule() {
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  updateSettings(() => DEFAULT_SETTINGS);
+                  setSelectors({});
+                  updateSettings((prev) => ({
+                    ...DEFAULT_SETTINGS,
+                    security: {
+                      ...DEFAULT_SETTINGS.security,
+                      masterLockEnabled: prev.security.masterLockEnabled,
+                    },
+                  }));
                   notify('Settings reset to defaults.', 'info');
                 }}
               >

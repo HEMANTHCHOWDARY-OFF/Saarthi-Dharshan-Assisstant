@@ -1,6 +1,6 @@
 import type { EncryptedEnvelope } from './types';
 
-const PBKDF2_ITERATIONS = 120_000;
+const PBKDF2_ITERATIONS = 600_000;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';

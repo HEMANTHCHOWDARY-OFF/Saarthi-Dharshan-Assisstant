@@ -280,7 +280,19 @@ function PopupContent() {
   if (locked) {
     return (
       <div className="popup-shell bg-ivory-100 p-5 flex flex-col justify-center">
-        <div className="bg-white rounded-2xl border border-ivory-300 p-5 shadow-card text-center space-y-4">
+        <form
+          className="bg-white rounded-2xl border border-ivory-300 p-5 shadow-card text-center space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!passInput) return;
+            try {
+              await unlock(passInput);
+              setPassInput('');
+            } catch (err) {
+              setPassError(err instanceof Error ? err.message : 'Wrong passphrase');
+            }
+          }}
+        >
           <BrandLogo size={42} className="mx-auto" />
           <div>
             <h1 className="text-base font-bold text-sandal-900">Vault Locked</h1>
@@ -296,22 +308,14 @@ function PopupContent() {
               setPassInput(e.target.value);
               setPassError('');
             }}
+            autoFocus
           />
           {passError && <p className="text-xs text-rose-600">{passError}</p>}
-          <Button
-            className="w-full"
-            onClick={async () => {
-              try {
-                await unlock(passInput);
-              } catch (err) {
-                setPassError(err instanceof Error ? err.message : 'Wrong passphrase');
-              }
-            }}
-          >
+          <Button type="submit" className="w-full" disabled={!passInput}>
             <Lock className="w-4 h-4" />
             Unlock
           </Button>
-        </div>
+        </form>
       </div>
     );
   }

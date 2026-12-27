@@ -81,17 +81,10 @@ export async function runAutofillOnTab(
     address: p.address,
   }));
 
-  const hasCustomSelectors = Object.values(customSelectors).some((v) =>
-    Boolean(v && v.trim())
-  );
-
   // Prefer MAIN world execution so we have direct access to React's real
   // `_valueTracker`, `__reactProps$`, and `__reactFiber$` (invisible in ISOLATED world).
-  if (
-    !hasCustomSelectors &&
-    typeof chrome !== 'undefined' &&
-    chrome.scripting?.executeScript
-  ) {
+  // `mainWorldAutofill` handles `customSelectors` directly as well.
+  if (typeof chrome !== 'undefined' && chrome.scripting?.executeScript) {
     try {
       const results = await chrome.scripting.executeScript({
         target: { tabId },
