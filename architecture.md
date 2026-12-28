@@ -76,7 +76,7 @@ Actors:
 | `dashboard.html` | `src/dashboard/*` | Full-page workspace (tabs: dashboard, pilgrims, groups, autofill, tracker). |
 | `popup.html` | `src/popup/*` | Toolbar popup: active-tab detect, group select, autofill, diagnostics. |
 | `sandbox.html` | `src/sandbox/*` | Local TTD Special Entry Darshan-shaped test form (1/2/4/6 tickets). Ungated test harness. |
-| `background.js` | `src/background/index.ts` | MV3 service worker: install seeding, open-dashboard/sandbox messages. |
+| `background.js` | `src/background/index.ts` | MV3 service worker: first-run vault initialization, open-dashboard/sandbox messages. |
 | `content.js` | `src/content/index.ts` | ISOLATED-world autofill fallback (dedicated IIFE Vite build). |
 
 Build (`npm run build` in `package.json`):
@@ -104,7 +104,6 @@ Manifest (`public/manifest.json`, MV3): permissions `storage`, `activeTab`,
 | `src/shared/validation.ts` | Aadhaar Verhoeff checksum, normalization, masking, duplicate-ID detection, pilgrim validation. |
 | `src/shared/extensionBridge.ts` | Tab messaging, MAIN-world injection, MAIN → ISOLATED fallback orchestration. |
 | `src/shared/mainWorldAutofill.ts` | Self-contained MAIN-world engine (React `_valueTracker` / `__reactProps$` / `__reactFiber$` access). |
-| `src/shared/sampleData.ts` | Demo pilgrims/groups/records seeded on first run. |
 | `src/shared/utils.ts` | Formatting, date ID, byte formatting helpers. |
 | `src/content/index.ts` | ISOLATED-world engine + handlers: `TDA_DETECT_FORM`, `TDA_GET_DIAGNOSTICS`, `TDA_HIGHLIGHT_FIELDS`, `TDA_CLEAR_HIGHLIGHTS`, `TDA_AUTOFILL`; verification banner; sensitive-field safety filter. |
 | `src/context/AppContext.tsx` | Single React state layer: vault/settings CRUD, passphrase lock/unlock + auto-lock, backup/restore hooks, activity log, toasts. |
@@ -113,7 +112,7 @@ Manifest (`public/manifest.json`, MV3): permissions `storage`, `activeTab`,
 | `src/popup/App.tsx` | Compact autofill flow: detect → select group → fill → report; highlight + diagnostics actions. |
 | `src/components/ui.tsx`, `src/components/LockScreen.tsx` | Shared UI primitives; passphrase lock screen. |
 | `src/sandbox/App.tsx` | Test form with `data-pilgrim-row` / `data-tda-field` hooks and ticket-count switcher. |
-| `src/background/index.ts` | Seeding on install; `openDashboard` / `openSandbox` messages. |
+| `src/background/index.ts` | First-run empty vault initialization; `openDashboard` / `openSandbox` messages. |
 
 Stack: React 18, TypeScript 5, Vite 6, Tailwind, `lucide-react`. No automated
 tests today.
@@ -127,7 +126,7 @@ Storage keys (prefix `tda_`, versioned):
 | `tda_vault_v1` | Encrypted vault envelope (or plaintext in pre-encryption dev data). |
 | `tda_settings_v1` | `ExtensionSettings`: autofill options, security, UI prefs, `customSelectors`, `selectedGroupIdForAutofill`, `ui.defaultTab`. |
 | `tda_device_key_v1` | Random 256-bit device key for default encryption mode. |
-| `tda_seeded_v1` | First-run sample seeding flag. |
+| `tda_seeded_v1` | First-run initialization flag. |
 
 Core data model (`src/shared/types.ts`):
 

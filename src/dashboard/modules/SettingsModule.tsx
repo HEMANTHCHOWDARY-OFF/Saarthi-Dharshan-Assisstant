@@ -31,7 +31,6 @@ export function SettingsModule() {
     enableLock,
     disableLock,
     lockNow,
-    loadDemoData,
     notify,
   } = useApp();
 
@@ -252,7 +251,7 @@ export function SettingsModule() {
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-saffron-600" />
               <h2 className="text-base font-bold text-sandal-900">
-                Interface &amp; Samples
+                Interface
               </h2>
             </div>
             <div>
@@ -275,9 +274,6 @@ export function SettingsModule() {
               </Select>
             </div>
             <div className="flex flex-wrap gap-2 pt-2">
-              <Button variant="secondary" size="sm" onClick={loadDemoData}>
-                Load Sample Data
-              </Button>
               <Button
                 variant="ghost"
                 size="sm"

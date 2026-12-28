@@ -28,7 +28,7 @@ A prebuilt `dist/` bundle is included in this repository, so you can load the ex
 1. Open `chrome://extensions/` in Google Chrome.
 2. Enable **Developer mode** (top-right toggle).
 3. Click **Load unpacked** and select the `dist/` folder in this project.
-4. On first install, the Welcome Dashboard opens automatically with sample demo profiles so you can explore right away.
+4. On first install, the Welcome Dashboard opens automatically with an empty vault ready for your pilgrim details.
 
 ---
 

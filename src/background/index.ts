@@ -1,5 +1,4 @@
-import { DEFAULT_SETTINGS } from '../shared/constants';
-import { createSampleVault } from '../shared/sampleData';
+import { DEFAULT_SETTINGS, EMPTY_VAULT } from '../shared/constants';
 import { isSeeded, markSeeded, saveSettings, saveVault } from '../shared/storage';
 import type { RuntimeMessage } from '../shared/types';
 
@@ -8,7 +7,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     const alreadySeeded = await isSeeded();
     if (details.reason === 'install' && !alreadySeeded) {
       await saveSettings(DEFAULT_SETTINGS);
-      await saveVault(createSampleVault());
+      await saveVault(EMPTY_VAULT);
       await markSeeded();
       chrome.tabs.create({
         url: chrome.runtime.getURL('dashboard.html'),

@@ -59,59 +59,74 @@ async function getOrCreateDeviceKey(): Promise<string> {
   return fresh;
 }
 
-export function normalizeVault(input: Partial<VaultData> | undefined): VaultData {
-  const sampleFixes: Record<string, string> = {
-    pil_sample_1: '4821 7390 1247',
-    pil_sample_2: '6194 2038 8811',
-    pil_sample_3: '7315 8492 3018',
-    pil_sample_4: '8492 3106 7528',
-  };
-  const oldSamples = new Set([
-    '4821 7390 1245',
-    '6194 2038 8812',
-    '7315 8492 3016',
-    '8492 3106 7524',
-  ]);
-  const pilgrims = Array.isArray(input?.pilgrims)
-    ? input.pilgrims.map((p) => {
-        const isOldSample =
-          Boolean(sampleFixes[p.id]) &&
-          (oldSamples.has(p.idProofNumber) ||
-            (p.idProofType as string) !== 'Aadhaar Card');
-        const base = isOldSample
-          ? {
-              ...p,
-              idProofType: 'Aadhaar Card' as const,
-              idProofNumber: sampleFixes[p.id],
-              notes:
-                p.id === 'pil_sample_3'
-                  ? 'Sample profile — replace with real ID'
-                  : p.notes,
-            }
-          : (p.idProofType as string) !== 'Aadhaar Card'
-          ? { ...p, idProofType: 'Aadhaar Card' as const }
-          : p;
+const isDemoPilgrimId = (id: string) => id.startsWith('pil_sample_');
+const isDemoGroupId = (id: string) => id.startsWith('grp_sample_');
+const isDemoRecordId = (id: string) => id.startsWith('rec_sample_');
+const isDemoActivityId = (id: string) => id === 'act_seed_1';
 
-        // Migrate any existing flat seva fields into per-Seva config map so nothing is ever lost
-        const flatExtra = extractSevaExtraFromProfile(base);
-        const hasFlatExtra = Object.keys(flatExtra).length > 0;
-        const resolvedSevaType =
-          base.sevaType ?? (hasFlatExtra ? 'arjitha-seva' : DEFAULT_SEVA_TYPE);
-        const nextConfigs = base.sevaConfigs ? { ...base.sevaConfigs } : {};
-        if (hasFlatExtra && !nextConfigs[resolvedSevaType]) {
-          nextConfigs[resolvedSevaType] = flatExtra;
-        }
-        return {
-          ...base,
-          sevaType: resolvedSevaType,
-          sevaConfigs: Object.keys(nextConfigs).length > 0 ? nextConfigs : undefined,
-        };
-      })
+function hasLegacyDemoEntries(input: Partial<VaultData> | undefined): boolean {
+  if (!input) return false;
+  if (Array.isArray(input.pilgrims) && input.pilgrims.some((p) => isDemoPilgrimId(p.id))) {
+    return true;
+  }
+  if (
+    Array.isArray(input.groups) &&
+    input.groups.some(
+      (g) => isDemoGroupId(g.id) || (g.pilgrimIds ?? []).some(isDemoPilgrimId)
+    )
+  ) {
+    return true;
+  }
+  if (
+    Array.isArray(input.records) &&
+    input.records.some(
+      (r) =>
+        isDemoRecordId(r.id) ||
+        (r.groupId ? isDemoGroupId(r.groupId) : false) ||
+        (r.pilgrimIds ?? []).some(isDemoPilgrimId)
+    )
+  ) {
+    return true;
+  }
+  if (Array.isArray(input.activity) && input.activity.some((a) => isDemoActivityId(a.id))) {
+    return true;
+  }
+  return false;
+}
+
+export function normalizeVault(input: Partial<VaultData> | undefined): VaultData {
+  const pilgrims = Array.isArray(input?.pilgrims)
+    ? input.pilgrims
+        .filter((p) => !isDemoPilgrimId(p.id))
+        .map((p) => {
+          const base =
+            (p.idProofType as string) !== 'Aadhaar Card'
+              ? { ...p, idProofType: 'Aadhaar Card' as const }
+              : p;
+
+          // Migrate any existing flat seva fields into per-Seva config map so nothing is ever lost
+          const flatExtra = extractSevaExtraFromProfile(base);
+          const hasFlatExtra = Object.keys(flatExtra).length > 0;
+          const resolvedSevaType =
+            base.sevaType ?? (hasFlatExtra ? 'arjitha-seva' : DEFAULT_SEVA_TYPE);
+          const nextConfigs = base.sevaConfigs ? { ...base.sevaConfigs } : {};
+          if (hasFlatExtra && !nextConfigs[resolvedSevaType]) {
+            nextConfigs[resolvedSevaType] = flatExtra;
+          }
+          return {
+            ...base,
+            sevaType: resolvedSevaType,
+            sevaConfigs: Object.keys(nextConfigs).length > 0 ? nextConfigs : undefined,
+          };
+        })
     : [];
 
-  const rawGroups = Array.isArray(input?.groups) ? input.groups : [];
+  const rawGroups = Array.isArray(input?.groups)
+    ? input.groups.filter((g) => !isDemoGroupId(g.id))
+    : [];
   const groups = rawGroups.map((g) => {
-    const members = (g.pilgrimIds ?? [])
+    const cleanPilgrimIds = (g.pilgrimIds ?? []).filter((pid) => !isDemoPilgrimId(pid));
+    const members = cleanPilgrimIds
       .map((pid) => pilgrims.find((p) => p.id === pid))
       .filter(Boolean);
     let generalDetails = g.generalDetails ? { ...g.generalDetails } : undefined;
@@ -135,17 +150,32 @@ export function normalizeVault(input: Partial<VaultData> | undefined): VaultData
         : DEFAULT_SEVA_TYPE);
     return {
       ...g,
+      pilgrimIds: cleanPilgrimIds,
       sevaType: inferredSeva,
       generalDetails,
     };
   });
 
+  const records = Array.isArray(input?.records)
+    ? input.records
+        .filter((r) => !isDemoRecordId(r.id))
+        .map((r) => ({
+          ...r,
+          groupId: r.groupId && isDemoGroupId(r.groupId) ? undefined : r.groupId,
+          pilgrimIds: (r.pilgrimIds ?? []).filter((pid) => !isDemoPilgrimId(pid)),
+        }))
+    : [];
+
+  const activity = Array.isArray(input?.activity)
+    ? input.activity.filter((a) => !isDemoActivityId(a.id)).slice(0, 40)
+    : [];
+
   return {
     schemaVersion: 1,
     pilgrims,
     groups,
-    records: Array.isArray(input?.records) ? input.records : [],
-    activity: Array.isArray(input?.activity) ? input.activity.slice(0, 40) : [],
+    records,
+    activity,
     lastBackupAt: input?.lastBackupAt,
   };
 }
@@ -213,9 +243,14 @@ export async function loadVaultState(): Promise<VaultLoadResult> {
     try {
       const deviceKey = await getOrCreateDeviceKey();
       const decrypted = await decryptWithDeviceKey<VaultData>(raw, deviceKey);
+      const normalized = normalizeVault(decrypted);
+      if (hasLegacyDemoEntries(decrypted)) {
+        const cleanedEnvelope = await encryptWithDeviceKey(normalized, deviceKey);
+        await rawSet(STORAGE_KEYS.vault, cleanedEnvelope);
+      }
       return {
         locked: false,
-        vault: normalizeVault(decrypted),
+        vault: normalized,
         encryptionMode: 'device-key',
       };
     } catch {
@@ -228,9 +263,14 @@ export async function loadVaultState(): Promise<VaultLoadResult> {
       };
     }
   }
+  const rawVault = raw as Partial<VaultData>;
+  const normalized = normalizeVault(rawVault);
+  if (hasLegacyDemoEntries(rawVault)) {
+    await rawSet(STORAGE_KEYS.vault, normalized);
+  }
   return {
     locked: false,
-    vault: normalizeVault(raw as Partial<VaultData>),
+    vault: normalized,
     encryptionMode: 'device-key',
   };
 }

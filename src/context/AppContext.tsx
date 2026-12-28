@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS, EMPTY_VAULT } from '../shared/constants';
-import { createSampleVault } from '../shared/sampleData';
 import {
   appendActivity,
   disablePassphraseLock,
@@ -69,7 +68,6 @@ interface AppContextValue {
   deleteRecord: (id: string) => Promise<void>;
   logActivity: (entry: Omit<ActivityEntry, 'id' | 'timestamp'>) => Promise<void>;
   replaceVault: (next: VaultData, activityNote?: string) => Promise<void>;
-  loadDemoData: () => Promise<void>;
   wipeEverything: () => Promise<void>;
   refreshStorageStats: () => Promise<void>;
 }
@@ -124,11 +122,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setVault(EMPTY_VAULT);
         notify(state.decryptError, 'error');
       } else if (!seeded && (state.vault?.pilgrims.length ?? 0) === 0) {
-        const sample = createSampleVault();
-        await saveVault(sample, null);
+        await saveVault(EMPTY_VAULT, null);
         await markSeeded();
         if (!mounted) return;
-        setVault(sample);
+        setVault(EMPTY_VAULT);
       } else {
         setVault(state.vault ?? EMPTY_VAULT);
       }
@@ -575,13 +572,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [persistVault]
   );
 
-  const loadDemoData = useCallback(async () => {
-    const sample = createSampleVault();
-    await persistVault(sample);
-    await markSeeded();
-    notify('Sample pilgrims, groups, and bookings restored.', 'success');
-  }, [notify, persistVault]);
-
   const wipeEverything = useCallback(async () => {
     await wipeAllLocalData();
     await markSeeded();
@@ -623,7 +613,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         deleteRecord,
         logActivity,
         replaceVault,
-        loadDemoData,
         wipeEverything,
         refreshStorageStats,
       }}
