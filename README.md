@@ -55,8 +55,7 @@ In development and preview modes, visiting `http://localhost:5173/` automaticall
 
 ```bash
 npm run typecheck   # Run tsc --noEmit
-npm run build       # Typecheck, generate icons, build dist/ + content.js, and verify MV3 output
-npm run icons       # Regenerate PNG icons (16, 32, 48, 128)
+npm run build       # Typecheck, build dist/ + content.js, and verify MV3 output
 ```
 
 ---
@@ -85,9 +84,8 @@ npm run icons       # Regenerate PNG icons (16, 32, 48, 128)
 ├── popup.html               # Compact toolbar popup
 ├── public/
 │   ├── manifest.json        # Chrome Extension Manifest V3
-│   └── icons/               # Generated 16/32/48/128 PNG icons
+│   └── icons/               # Extension PNG icons (16, 32, 48, 128)
 ├── scripts/
-│   ├── generate-icons.mjs   # Pure Node PNG icon generator
 │   └── postbuild.mjs        # Dist bundle verification
 ├── src/
 │   ├── background/index.ts  # MV3 service worker

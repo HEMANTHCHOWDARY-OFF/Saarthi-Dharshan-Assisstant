@@ -86,8 +86,8 @@ export function TrustCenterModule() {
           </div>
           <p className="text-xs text-sandal-500 mt-1">
             {encryptionMode === 'passphrase'
-              ? 'Derived via PBKDF2-SHA256 (120,000 iterations).'
-              : '256-bit random key generated locally via Web Crypto API.'}
+              ? 'Derived via PBKDF2-SHA256 (600,000 iterations) — key is never stored on disk.'
+              : 'Random 256-bit key stored locally beside the vault (obfuscates at rest; enable Master Passphrase for strong cryptographic protection).'}
           </p>
         </Card>
 

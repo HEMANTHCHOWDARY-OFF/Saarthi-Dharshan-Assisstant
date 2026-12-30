@@ -28,7 +28,7 @@ How to use it:
 4. Click Autofill to populate the form fields, then review every field and complete CAPTCHA and payment yourself.
 
 Privacy and safety:
-All pilgrim profiles, groups, and booking notes stay exclusively on your device with local encryption and an optional master passphrase lock. The extension makes no external network requests, collects no analytics, and sends no data to any server. It never solves or bypasses CAPTCHAs, OTPs, queues, slot availability checks, or payment steps.
+This is an independent, unofficial utility and is not affiliated with, sponsored by, or endorsed by Tirumala Tirupati Devasthanams (TTD). All pilgrim profiles, groups, and booking notes stay exclusively on your device with local storage protection (and an optional master passphrase lock for stronger encryption at rest). The extension makes no external network requests, collects no analytics, and sends no data to any server. It never solves or bypasses CAPTCHAs, OTPs, queues, slot availability checks, or payment steps.
 
 **Category** [REQUIRED]
 Productivity
@@ -126,8 +126,10 @@ TODO: Add homepage URL
 ## Review Notes
 
 ### Known Issues / Limitations
-- **Extension name spelling:** `manifest.json` currently uses `"Saarthi Dharsham Assisstant"`. Confirm before submitting whether to update to `"Saarthi Darshan Assistant"` (note: Chrome Web Store name must match `manifest.json` `name`).
-- **Affiliation disclaimer:** Consider clarifying in the store listing that this is an independent utility and is not officially affiliated with or endorsed by Tirumala Tirupati Devasthanams (TTD).
+- **Extension name spelling / consistency:** `manifest.json` currently uses `"Saarthi Dharsham Assisstant"`, while `README.md` / backup format strings reference `"Tirumala Darshan Assistant"`. Confirm before submitting which single name to use and fix any spelling typos so `manifest.json`, UI, and Chrome Web Store listing match exactly.
+- **Minimum Chrome version:** `manifest.json` sets `"minimum_chrome_version": "102"` to guarantee `chrome.scripting.executeScript` with `world: 'MAIN'` support.
+- **Unwired dashboard modules:** `BackupModule.tsx`, `SettingsModule.tsx`, and `TrustCenterModule.tsx` exist in `src/dashboard/modules/` but are not currently exposed in `src/dashboard/App.tsx`'s navigation sidebar (`NAV_ITEMS`). Wire them in if you want end users to access Backup/Restore, Master Passphrase settings, and Trust Center before publishing, or remove unused copy from the store description so listing claims match visible UI exactly.
+- **Affiliation disclaimer:** Clearly states that this is an independent, unofficial utility and is not affiliated with or endorsed by Tirumala Tirupati Devasthanams (TTD).
 - **Zero external calls:** The daily access code flow and `optional_host_permissions` for `saarthiguide.in` were removed so the extension runs 100% locally until future app integration is re-added.
 
 ### Rejection History

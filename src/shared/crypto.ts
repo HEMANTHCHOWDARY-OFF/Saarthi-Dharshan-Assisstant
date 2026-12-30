@@ -1,6 +1,8 @@
 import type { EncryptedEnvelope } from './types';
 
 const PBKDF2_ITERATIONS = 600_000;
+const MIN_PBKDF2_ITERATIONS = 100_000;
+const MAX_PBKDF2_ITERATIONS = 2_000_000;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -152,11 +154,15 @@ export async function decryptWithPassphrase<T>(
   const salt = base64ToBytes(envelope.salt);
   const iv = base64ToBytes(envelope.iv);
   const ciphertext = base64ToBytes(envelope.ciphertext);
-  const key = await derivePassphraseKey(
-    passphrase,
-    salt,
-    envelope.iterations ?? PBKDF2_ITERATIONS
-  );
+  const iterations = envelope.iterations ?? PBKDF2_ITERATIONS;
+  if (
+    !Number.isInteger(iterations) ||
+    iterations < MIN_PBKDF2_ITERATIONS ||
+    iterations > MAX_PBKDF2_ITERATIONS
+  ) {
+    throw new Error('Invalid or unsupported key derivation settings in encrypted payload.');
+  }
+  const key = await derivePassphraseKey(passphrase, salt, iterations);
   try {
     const plain = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: toArrayBuffer(iv) },

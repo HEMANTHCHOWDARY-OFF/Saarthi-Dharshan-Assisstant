@@ -3,51 +3,23 @@ import { createPortal } from 'react-dom';
 import { cn } from '../shared/utils';
 
 export function BrandLogo({ size = 36, className }: { size?: number; className?: string }) {
+  const pad = Math.max(2, Math.round(size * 0.08));
+  const radius = Math.max(6, Math.round(size * 0.25));
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={cn('shrink-0', className)}
-      aria-label="Saarthi Dharsham Assisstant emblem"
+    <span
+      style={{ width: size, height: size, padding: pad, borderRadius: radius }}
+      className={cn(
+        'shrink-0 inline-flex items-center justify-center bg-[#FEFBF6] shadow-sm ring-1 ring-black/5 overflow-hidden',
+        className
+      )}
     >
-      <defs>
-        <linearGradient id="tdaBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#047857" />
-          <stop offset="100%" stopColor="#064E3B" />
-        </linearGradient>
-        <linearGradient id="tdaGold" x1="32" y1="10" x2="32" y2="54" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FCD34D" />
-          <stop offset="100%" stopColor="#D97706" />
-        </linearGradient>
-      </defs>
-      <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#tdaBg)" />
-      <rect
-        x="6.5"
-        y="6.5"
-        width="51"
-        height="51"
-        rx="12.5"
-        stroke="url(#tdaGold)"
-        strokeOpacity="0.45"
-        strokeWidth="1.5"
+      <img
+        src="./icons/icon128.png"
+        alt="Saarthi Dharsham Assisstant emblem"
+        className="w-full h-full object-contain select-none"
+        draggable={false}
       />
-      <circle cx="32" cy="13.5" r="2.6" fill="url(#tdaGold)" />
-      <path
-        d="M20 19C20 31.5 22.8 41.5 32 42.5C41.2 41.5 44 31.5 44 19"
-        stroke="#FFFFFF"
-        strokeWidth="4.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M32 17.5C28.8 24.5 28.4 33 32 38.5C35.6 33 35.2 24.5 32 17.5Z"
-        fill="url(#tdaGold)"
-      />
-      <rect x="15" y="48" width="34" height="3.8" rx="1.9" fill="url(#tdaGold)" />
-    </svg>
+    </span>
   );
 }
 

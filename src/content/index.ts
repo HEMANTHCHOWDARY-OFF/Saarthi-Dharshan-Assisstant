@@ -1456,7 +1456,8 @@ const GLOBAL_FLAG = '__tdaContentScriptLoadedV6';
 if (!(window as unknown as Record<string, boolean>)[GLOBAL_FLAG]) {
   (window as unknown as Record<string, boolean>)[GLOBAL_FLAG] = true;
 
-  chrome.runtime.onMessage.addListener((msg: RuntimeMessage, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((msg: RuntimeMessage, sender, sendResponse) => {
+    if (sender.id !== chrome.runtime.id) return false;
     if (!msg || typeof msg !== 'object') return false;
 
     if (msg.type === 'TDA_DETECT_FORM') {

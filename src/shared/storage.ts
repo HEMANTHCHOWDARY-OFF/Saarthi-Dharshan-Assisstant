@@ -61,6 +61,9 @@ async function getOrCreateDeviceKey(): Promise<string> {
   return fresh;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
 const isDemoPilgrimId = (id: string) => id.startsWith('pil_sample_');
 const isDemoGroupId = (id: string) => id.startsWith('grp_sample_');
 const isDemoRecordId = (id: string) => id.startsWith('rec_sample_');
@@ -68,13 +71,20 @@ const isDemoActivityId = (id: string) => id === 'act_seed_1';
 
 function hasLegacyDemoEntries(input: Partial<VaultData> | undefined): boolean {
   if (!input) return false;
-  if (Array.isArray(input.pilgrims) && input.pilgrims.some((p) => isDemoPilgrimId(p.id))) {
+  if (
+    Array.isArray(input.pilgrims) &&
+    input.pilgrims.some((p) => isRecord(p) && typeof p.id === 'string' && isDemoPilgrimId(p.id))
+  ) {
     return true;
   }
   if (
     Array.isArray(input.groups) &&
     input.groups.some(
-      (g) => isDemoGroupId(g.id) || (g.pilgrimIds ?? []).some(isDemoPilgrimId)
+      (g) =>
+        isRecord(g) &&
+        ((typeof g.id === 'string' && isDemoGroupId(g.id)) ||
+          (Array.isArray(g.pilgrimIds) &&
+            g.pilgrimIds.some((pid) => typeof pid === 'string' && isDemoPilgrimId(pid))))
     )
   ) {
     return true;
@@ -83,14 +93,19 @@ function hasLegacyDemoEntries(input: Partial<VaultData> | undefined): boolean {
     Array.isArray(input.records) &&
     input.records.some(
       (r) =>
-        isDemoRecordId(r.id) ||
-        (r.groupId ? isDemoGroupId(r.groupId) : false) ||
-        (r.pilgrimIds ?? []).some(isDemoPilgrimId)
+        isRecord(r) &&
+        ((typeof r.id === 'string' && isDemoRecordId(r.id)) ||
+          (typeof r.groupId === 'string' && isDemoGroupId(r.groupId)) ||
+          (Array.isArray(r.pilgrimIds) &&
+            r.pilgrimIds.some((pid) => typeof pid === 'string' && isDemoPilgrimId(pid))))
     )
   ) {
     return true;
   }
-  if (Array.isArray(input.activity) && input.activity.some((a) => isDemoActivityId(a.id))) {
+  if (
+    Array.isArray(input.activity) &&
+    input.activity.some((a) => isRecord(a) && typeof a.id === 'string' && isDemoActivityId(a.id))
+  ) {
     return true;
   }
   return false;
@@ -99,7 +114,13 @@ function hasLegacyDemoEntries(input: Partial<VaultData> | undefined): boolean {
 export function normalizeVault(input: Partial<VaultData> | undefined): VaultData {
   const pilgrims = Array.isArray(input?.pilgrims)
     ? input.pilgrims
-        .filter((p) => !isDemoPilgrimId(p.id))
+        .filter(
+          (p) =>
+            isRecord(p) &&
+            typeof p.id === 'string' &&
+            typeof p.name === 'string' &&
+            !isDemoPilgrimId(p.id)
+        )
         .map((p) => {
           const base =
             (p.idProofType as string) !== 'Aadhaar Card'
@@ -124,14 +145,22 @@ export function normalizeVault(input: Partial<VaultData> | undefined): VaultData
     : [];
 
   const rawGroups = Array.isArray(input?.groups)
-    ? input.groups.filter((g) => !isDemoGroupId(g.id))
+    ? input.groups.filter(
+        (g) =>
+          isRecord(g) &&
+          typeof g.id === 'string' &&
+          typeof g.name === 'string' &&
+          !isDemoGroupId(g.id)
+      )
     : [];
   const groups = rawGroups.map((g) => {
-    const cleanPilgrimIds = (g.pilgrimIds ?? []).filter((pid) => !isDemoPilgrimId(pid));
+    const cleanPilgrimIds = (Array.isArray(g.pilgrimIds) ? g.pilgrimIds : []).filter(
+      (pid): pid is string => typeof pid === 'string' && !isDemoPilgrimId(pid)
+    );
     const members = cleanPilgrimIds
       .map((pid) => pilgrims.find((p) => p.id === pid))
       .filter(Boolean);
-    let generalDetails = g.generalDetails ? { ...g.generalDetails } : undefined;
+    let generalDetails = isRecord(g.generalDetails) ? { ...g.generalDetails } : undefined;
     if (!generalDetails) {
       const merged: Record<string, string> = {};
       for (const m of members) {
@@ -160,16 +189,27 @@ export function normalizeVault(input: Partial<VaultData> | undefined): VaultData
 
   const records = Array.isArray(input?.records)
     ? input.records
-        .filter((r) => !isDemoRecordId(r.id))
+        .filter(
+          (r) =>
+            isRecord(r) &&
+            typeof r.id === 'string' &&
+            typeof r.title === 'string' &&
+            !isDemoRecordId(r.id)
+        )
         .map((r) => ({
           ...r,
-          groupId: r.groupId && isDemoGroupId(r.groupId) ? undefined : r.groupId,
-          pilgrimIds: (r.pilgrimIds ?? []).filter((pid) => !isDemoPilgrimId(pid)),
+          groupId:
+            typeof r.groupId === 'string' && isDemoGroupId(r.groupId) ? undefined : r.groupId,
+          pilgrimIds: (Array.isArray(r.pilgrimIds) ? r.pilgrimIds : []).filter(
+            (pid): pid is string => typeof pid === 'string' && !isDemoPilgrimId(pid)
+          ),
         }))
     : [];
 
   const activity = Array.isArray(input?.activity)
-    ? input.activity.filter((a) => !isDemoActivityId(a.id)).slice(0, 40)
+    ? input.activity
+        .filter((a) => isRecord(a) && typeof a.id === 'string' && !isDemoActivityId(a.id))
+        .slice(0, 40)
     : [];
 
   return {

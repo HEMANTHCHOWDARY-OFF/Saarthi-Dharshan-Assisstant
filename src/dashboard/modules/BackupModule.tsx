@@ -120,16 +120,28 @@ export function BackupModule() {
     setImportPass('');
     setPendingFileName(file.name);
     try {
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error('Backup file is too large (max 10 MB).');
+      }
       const text = await file.text();
       const parsed = JSON.parse(text) as BackupFilePayload;
-      if (parsed.app !== 'Tirumala Darshan Assistant') {
+      if (!parsed || typeof parsed !== 'object' || parsed.app !== 'Tirumala Darshan Assistant') {
         throw new Error('This file does not look like a Tirumala Darshan Assistant backup.');
       }
-      setPendingPayload(parsed);
-      if (!parsed.encrypted && parsed.data) {
+      if (parsed.formatVersion !== 1) {
+        throw new Error('Unsupported backup format version.');
+      }
+      if (parsed.encrypted) {
+        if (!isEncryptedEnvelope(parsed.envelope)) {
+          throw new Error('Encrypted backup file is corrupted or missing envelope metadata.');
+        }
+        setPendingPayload(parsed);
+      } else {
+        if (!parsed.data || typeof parsed.data !== 'object' || !Array.isArray(parsed.data.pilgrims)) {
+          throw new Error('Plain backup file is missing valid pilgrim records.');
+        }
+        setPendingPayload(parsed);
         setDecodedPreview(normalizeVault(parsed.data));
-      } else if (parsed.encrypted && !isEncryptedEnvelope(parsed.envelope)) {
-        throw new Error('Encrypted backup file is corrupted or missing envelope metadata.');
       }
     } catch (err) {
       setPendingPayload(null);

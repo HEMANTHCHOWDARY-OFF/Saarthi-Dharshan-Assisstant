@@ -151,24 +151,36 @@ function PopupContent() {
     }
 
     // Light safety poll while popup stays open for SPA pushState URL updates
+    let alive = true;
+    let polling = false;
     const interval = window.setInterval(async () => {
-      const tab = await getActiveTab();
-      if (!tab) return;
-      setActiveTab((prev) => {
-        if (prev?.id === tab.id && prev?.url === tab.url) return prev;
-        // URL changed — re-detect form rows automatically too
-        if (isSupportedTtdUrl(tab.url)) {
-          detectFormOnTab(tab.id)
-            .then(setDetection)
-            .catch(() => setDetection(null));
-        } else {
-          setDetection(null);
-        }
-        return tab;
-      });
+      if (polling || !alive) return;
+      polling = true;
+      try {
+        const tab = await getActiveTab();
+        if (!tab || !alive) return;
+        setActiveTab((prev) => {
+          if (prev?.id === tab.id && prev?.url === tab.url) return prev;
+          if (isSupportedTtdUrl(tab.url)) {
+            detectFormOnTab(tab.id)
+              .then((info) => {
+                if (alive) setDetection(info);
+              })
+              .catch(() => {
+                if (alive) setDetection(null);
+              });
+          } else {
+            setDetection(null);
+          }
+          return tab;
+        });
+      } finally {
+        polling = false;
+      }
     }, 900);
 
     return () => {
+      alive = false;
       window.clearInterval(interval);
       if (hasTabsEvents) {
         chrome.tabs.onUpdated.removeListener(onUpdated);
@@ -656,7 +668,9 @@ function PopupContent() {
           Local Encrypted
         </span>
         <div className="flex items-center gap-2">
-          <Badge variant="neutral">{vault.groups.length} groups</Badge>
+          <Badge variant="neutral">
+            {vault.groups.length} group{vault.groups.length === 1 ? '' : 's'}
+          </Badge>
           <button
             type="button"
             onClick={() => openDashboardTab('dashboard')}

@@ -425,7 +425,7 @@ export function WelcomeDashboard({ onNavigate, onStartAutofillWithGroup }: Props
           </Card>
 
           <div className="rounded-2xl border border-ivory-300 bg-ivory-50 p-4 text-xs text-sandal-600 leading-relaxed">
-            <strong className="text-sandal-900">Safety Note:</strong> This assistant fills pilgrim form fields only. It never bypasses CAPTCHAs, queues, slot availability, or payment verification.
+            <strong className="text-sandal-900">Safety Note:</strong> This is an independent, unofficial helper tool and is not affiliated with or endorsed by TTD. It fills pilgrim form fields only and never bypasses CAPTCHAs, queues, slot availability, or payment verification.
           </div>
         </div>
       </div>
