@@ -1283,7 +1283,6 @@ function summarizeForm(customSelectors?: SelectorOverrides): DetectedFormSummary
   const isSupportedTtdPage = SUPPORTED_TTD_HOSTS.some(
     (h) => window.location.hostname === h || window.location.hostname.endsWith(`.${h}`)
   );
-  const isSandboxPage = url.includes('sandbox.html');
   const detectedFields = {
     name: slots.filter((s) => Boolean(s.name)).length,
     age: slots.filter((s) => Boolean(s.age)).length,
@@ -1298,7 +1297,6 @@ function summarizeForm(customSelectors?: SelectorOverrides): DetectedFormSummary
     url,
     title: document.title,
     isSupportedTtdPage,
-    isSandboxPage,
     detectedRows: slots.length,
     detectedFields,
     strategy,
@@ -1359,7 +1357,7 @@ async function handleAutofill(
     return {
       ok: false,
       message:
-        'No pilgrim form fields were detected on this page. Open the TTD pilgrim details step or try the Test Sandbox.',
+        'No pilgrim form fields were detected on this page. Open the TTD pilgrim details step and try again.',
       filledPilgrims: 0,
       filledFields: 0,
       skippedFields: 0,

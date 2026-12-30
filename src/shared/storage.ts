@@ -49,6 +49,8 @@ async function rawClearAll(): Promise<void> {
     return;
   }
   Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+  localStorage.removeItem('tda_install_id_v1');
+  localStorage.removeItem('tda_access_session_v1');
 }
 
 async function getOrCreateDeviceKey(): Promise<string> {

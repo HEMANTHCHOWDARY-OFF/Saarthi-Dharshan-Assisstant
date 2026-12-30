@@ -5,7 +5,6 @@ import {
   CalendarClock,
   CheckCircle2,
   ExternalLink,
-  FlaskConical,
   Plus,
   ShieldCheck,
   Sparkles,
@@ -16,7 +15,7 @@ import {
 import { Badge, Button, Card } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { TTD_OFFICIAL_URL } from '../../shared/constants';
-import { getExternalUrl, openSandboxTab } from '../../shared/extensionBridge';
+import { getExternalUrl } from '../../shared/extensionBridge';
 import type { DashboardTab } from '../../shared/types';
 import { daysUntil, formatDate, formatRelativeTime } from '../../shared/utils';
 import { validatePilgrim } from '../../shared/validation';
@@ -126,15 +125,6 @@ export function WelcomeDashboard({ onNavigate, onStartAutofillWithGroup }: Props
                 variant="secondary"
                 size="md"
                 className="bg-white/10 text-white border-white/25 hover:bg-white/20"
-                onClick={() => openSandboxTab()}
-              >
-                <FlaskConical className="w-4 h-4" />
-                Open Test Sandbox
-              </Button>
-              <Button
-                variant="secondary"
-                size="md"
-                className="bg-transparent text-ivory-100 border-white/20 hover:bg-white/10"
                 onClick={() => getExternalUrl(TTD_OFFICIAL_URL)}
               >
                 <ExternalLink className="w-4 h-4" />

@@ -179,7 +179,6 @@ export interface DetectedFormSummary {
   url: string;
   title: string;
   isSupportedTtdPage: boolean;
-  isSandboxPage: boolean;
   detectedRows: number;
   detectedFields: {
     name: number;
@@ -257,5 +256,4 @@ export type RuntimeMessage =
     }
   | { type: 'TDA_HIGHLIGHT_FIELDS'; customSelectors?: SelectorOverrides }
   | { type: 'TDA_CLEAR_HIGHLIGHTS' }
-  | { type: 'TDA_OPEN_DASHBOARD'; tab?: DashboardTab }
-  | { type: 'TDA_OPEN_SANDBOX' };
+  | { type: 'TDA_OPEN_DASHBOARD'; tab?: DashboardTab };

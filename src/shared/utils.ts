@@ -67,23 +67,6 @@ export function isSupportedTtdUrl(url?: string): boolean {
   }
 }
 
-export function isSandboxUrl(url?: string): boolean {
-  if (!url) return false;
-  try {
-    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
-      const extSandbox = chrome.runtime.getURL('sandbox.html');
-      if (url.startsWith(extSandbox)) return true;
-    }
-    const parsed = new URL(url);
-    return (
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
-      parsed.pathname.endsWith('/sandbox.html')
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function downloadTextFile(filename: string, content: string, mime = 'application/json') {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);

@@ -5,7 +5,6 @@ import {
   ArrowUp,
   CheckCircle2,
   ExternalLink,
-  FlaskConical,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -30,7 +29,6 @@ import {
 import {
   detectFormOnTab,
   getExternalUrl,
-  openSandboxTab,
   runAutofillOnTab,
 } from '../../shared/extensionBridge';
 import type {
@@ -178,7 +176,7 @@ export function AutofillModule({ initialGroupId }: Props) {
     try {
       const all = await chrome.tabs.query({});
       const usable = all
-        .filter((t) => t.id && t.url && (t.url.includes('sandbox.html') || t.url.includes('ttdevasthanams.ap.gov.in') || t.url.includes('tirupatibalaji.ap.gov.in')))
+        .filter((t) => t.id && t.url && (t.url.includes('ttdevasthanams.ap.gov.in') || t.url.includes('tirupatibalaji.ap.gov.in')))
         .map((t) => ({ id: t.id!, title: t.title || t.url!, url: t.url! }));
       setTabs(usable);
       if (usable.length > 0) {
@@ -191,7 +189,7 @@ export function AutofillModule({ initialGroupId }: Props) {
         notify(`Detected ${info.detectedRows} pilgrim row(s) on "${info.title}".`, 'success');
       } else {
         setSelectedTabId(null);
-        notify('No open TTD or Test Sandbox tabs found. Open the Sandbox to test!', 'info');
+        notify('No open TTD booking tabs found. Open ttdevasthanams.ap.gov.in and scan again.', 'info');
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Unable to scan tabs.', 'error');
@@ -219,7 +217,7 @@ export function AutofillModule({ initialGroupId }: Props) {
 
   const executeAutofill = async () => {
     if (!selectedTabId) {
-      notify('Scan and select a TTD or Test Sandbox tab first.', 'error');
+      notify('Scan and select a TTD booking tab first.', 'error');
       return;
     }
     if (selectedPilgrims.length === 0) {
@@ -258,19 +256,13 @@ export function AutofillModule({ initialGroupId }: Props) {
         title="Smart Autofill"
         subtitle="Preview, validate, and populate TTD Special Entry Darshan pilgrim details in one operation."
         action={
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => openSandboxTab()}>
-              <FlaskConical className="w-4 h-4" />
-              Test Sandbox
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => getExternalUrl(TTD_OFFICIAL_URL)}
-            >
-              <ExternalLink className="w-4 h-4" />
-              TTD Portal
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            onClick={() => getExternalUrl(TTD_OFFICIAL_URL)}
+          >
+            <ExternalLink className="w-4 h-4" />
+            TTD Portal
+          </Button>
         }
       />
 
@@ -433,12 +425,8 @@ export function AutofillModule({ initialGroupId }: Props) {
                   <div className="rounded-xl bg-ivory-50 border border-ivory-200 p-3 text-xs space-y-1.5">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-sandal-700">Page Type</span>
-                      <Badge variant={detection.isSupportedTtdPage || detection.isSandboxPage ? 'emerald' : 'saffron'}>
-                        {detection.isSandboxPage
-                          ? 'Test Sandbox'
-                          : detection.isSupportedTtdPage
-                          ? 'Official TTD'
-                          : 'Other'}
+                      <Badge variant={detection.isSupportedTtdPage ? 'emerald' : 'saffron'}>
+                        {detection.isSupportedTtdPage ? 'Official TTD' : 'Other'}
                       </Badge>
                     </div>
                     <div className="flex items-center justify-between">
@@ -464,7 +452,7 @@ export function AutofillModule({ initialGroupId }: Props) {
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-ivory-300 p-4 text-xs text-sandal-500 text-center">
-                Open the <strong>TTD booking form</strong> or launch the <strong>Test Sandbox</strong>, then click <em>Scan Tabs</em>.
+                Open the <strong>TTD booking form</strong>, then click <em>Scan Tabs</em>.
               </div>
             )}
           </Card>

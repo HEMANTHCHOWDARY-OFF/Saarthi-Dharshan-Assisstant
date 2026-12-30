@@ -25,10 +25,6 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage) => {
     chrome.tabs.create({
       url: chrome.runtime.getURL(`dashboard.html${query}`),
     });
-  } else if (message.type === 'TDA_OPEN_SANDBOX') {
-    chrome.tabs.create({
-      url: chrome.runtime.getURL('sandbox.html'),
-    });
   }
   return false;
 });

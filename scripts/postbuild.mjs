@@ -6,7 +6,6 @@ const required = [
   'manifest.json',
   'dashboard.html',
   'popup.html',
-  'sandbox.html',
   'background.js',
   'content.js',
   'icons/icon16.png',

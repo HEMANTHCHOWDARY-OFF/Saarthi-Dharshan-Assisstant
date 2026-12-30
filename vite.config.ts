@@ -49,7 +49,6 @@ export default defineConfig({
       input: {
         dashboard: path.resolve(__dirname, 'dashboard.html'),
         popup: path.resolve(__dirname, 'popup.html'),
-        sandbox: path.resolve(__dirname, 'sandbox.html'),
         background: path.resolve(__dirname, 'src/background/index.ts'),
       },
       output: {

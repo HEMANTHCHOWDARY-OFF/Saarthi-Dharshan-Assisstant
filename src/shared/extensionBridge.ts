@@ -36,7 +36,7 @@ export async function sendMessageToTab<T>(
   try {
     return (await chrome.tabs.sendMessage(tabId, message)) as T;
   } catch {
-    // Content script may not be injected yet (e.g. tab opened before install or sandbox page)
+    // Content script may not be injected yet (e.g. tab opened before install)
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['content.js'],
@@ -159,14 +159,6 @@ export function openDashboardTab(tab?: DashboardTab, queryParams?: Record<string
     return;
   }
   window.open(`./dashboard.html${query}`, '_blank', 'noopener');
-}
-
-export function openSandboxTab(): void {
-  if (typeof chrome !== 'undefined' && chrome.runtime?.getURL && chrome.tabs?.create) {
-    chrome.tabs.create({ url: chrome.runtime.getURL('sandbox.html') });
-    return;
-  }
-  window.open('./sandbox.html', '_blank', 'noopener');
 }
 
 export function getExternalUrl(url: string): void {

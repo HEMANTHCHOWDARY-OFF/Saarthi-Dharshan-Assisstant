@@ -3,7 +3,6 @@ export default {
   content: [
     './dashboard.html',
     './popup.html',
-    './sandbox.html',
     './src/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {

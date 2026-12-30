@@ -4,7 +4,6 @@ import {
   Bug,
   CheckCircle2,
   ExternalLink,
-  FlaskConical,
   LayoutDashboard,
   Lock,
   Plus,
@@ -23,7 +22,6 @@ import {
   getExternalUrl,
   highlightFieldsOnTab,
   openDashboardTab,
-  openSandboxTab,
   runAutofillOnTab,
   type ActiveTabInfo,
 } from '../shared/extensionBridge';
@@ -39,7 +37,7 @@ import type {
   PilgrimProfile,
   SevaTypeId,
 } from '../shared/types';
-import { isSandboxUrl, isSupportedTtdUrl } from '../shared/utils';
+import { isSupportedTtdUrl } from '../shared/utils';
 import { maskIdNumber, validatePilgrim } from '../shared/validation';
 
 function PopupContent() {
@@ -113,7 +111,7 @@ function PopupContent() {
       setDetection(null);
       return;
     }
-    if (isSupportedTtdUrl(tab.url) || isSandboxUrl(tab.url)) {
+    if (isSupportedTtdUrl(tab.url)) {
       try {
         const info = await detectFormOnTab(tab.id);
         setDetection(info);
@@ -159,7 +157,7 @@ function PopupContent() {
       setActiveTab((prev) => {
         if (prev?.id === tab.id && prev?.url === tab.url) return prev;
         // URL changed — re-detect form rows automatically too
-        if (isSupportedTtdUrl(tab.url) || isSandboxUrl(tab.url)) {
+        if (isSupportedTtdUrl(tab.url)) {
           detectFormOnTab(tab.id)
             .then(setDetection)
             .catch(() => setDetection(null));
@@ -210,7 +208,7 @@ function PopupContent() {
   );
 
   const canFillCurrentTab = Boolean(
-    activeTab && (isSupportedTtdUrl(activeTab.url) || isSandboxUrl(activeTab.url))
+    activeTab && isSupportedTtdUrl(activeTab.url)
   );
 
   const handleAutofill = async () => {
@@ -364,9 +362,7 @@ function PopupContent() {
                 <div className="text-xs font-bold text-sandal-900 truncate flex items-center gap-1.5">
                   <span className="truncate">
                     {canFillCurrentTab
-                      ? isSandboxUrl(activeTab?.url)
-                        ? 'TTD Test Sandbox Detected'
-                        : detectedSevaDef
+                      ? detectedSevaDef
                         ? detectedSevaDef.shortLabel
                         : 'TTD Portal Detected'
                       : 'Open a TTD booking page'}
@@ -642,20 +638,15 @@ function PopupContent() {
         </div>
 
         {/* Quick Links */}
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" size="sm" onClick={() => openSandboxTab()}>
-            <FlaskConical className="w-3.5 h-3.5 text-saffron-600" />
-            Test Sandbox
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => getExternalUrl(TTD_OFFICIAL_URL)}
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-maroon-700" />
-            TTD Portal
-          </Button>
-        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="w-full"
+          onClick={() => getExternalUrl(TTD_OFFICIAL_URL)}
+        >
+          <ExternalLink className="w-3.5 h-3.5 text-maroon-700" />
+          Open TTD Portal
+        </Button>
       </div>
 
       {/* Footer */}

@@ -48,9 +48,8 @@ In development and preview modes, visiting `http://localhost:5173/` automaticall
 
 - **Dashboard:** `http://localhost:5173/dashboard.html`
 - **Popup:** `http://localhost:5173/popup.html`
-- **Test Sandbox:** `http://localhost:5173/sandbox.html`
 
-> **Note:** The Vite dev server uses `localStorage` for UI previews. To test live autofill injection into the Sandbox or TTD portal, load the built `dist/` folder as an unpacked Chrome extension.
+> **Note:** The Vite dev server uses `localStorage` for UI previews. To test live autofill injection on the TTD portal, load the built `dist/` folder as an unpacked Chrome extension.
 
 ### Typecheck & Production Build
 
@@ -59,16 +58,6 @@ npm run typecheck   # Run tsc --noEmit
 npm run build       # Typecheck, generate icons, build dist/ + content.js, and verify MV3 output
 npm run icons       # Regenerate PNG icons (16, 32, 48, 128)
 ```
-
----
-
-## Testing Autofill Safely (Built-in Sandbox)
-
-1. From the Dashboard or Popup, click **Open Test Sandbox** (`sandbox.html`).
-2. Choose a ticket count (`1`, `2`, `4`, or `6`).
-3. Open the **Saarthi** toolbar popup (or the **Smart Autofill** tab).
-4. Click **Highlight detected form fields** to verify detection, then click **Autofill**.
-5. Confirm that the simulated CAPTCHA field is intentionally left untouched.
 
 ---
 
@@ -94,7 +83,6 @@ npm run icons       # Regenerate PNG icons (16, 32, 48, 128)
 ```text
 ├── dashboard.html           # Full-page dashboard & options entry
 ├── popup.html               # Compact toolbar popup
-├── sandbox.html             # Built-in TTD form autofill test sandbox
 ├── public/
 │   ├── manifest.json        # Chrome Extension Manifest V3
 │   └── icons/               # Generated 16/32/48/128 PNG icons
@@ -108,7 +96,6 @@ npm run icons       # Regenerate PNG icons (16, 32, 48, 128)
 │   ├── context/AppContext.tsx
 │   ├── dashboard/           # Dashboard shell + 8 modules
 │   ├── popup/               # Toolbar popup app
-│   ├── sandbox/             # TTD SED test sandbox form
 │   ├── shared/              # Types, constants, crypto, storage, validation, MAIN-world autofill
 │   └── styles/index.css
 ├── vite.config.ts           # Multi-page + background build + dev `/` redirect
